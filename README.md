@@ -1,6 +1,6 @@
 # 2011 Jupiter Incident: CaseOh
 
-A stylized 3D action-shooter and cutscene experience set on volcanic Jupiter in 2011, built as a self-contained single-file HTML5 Canvas 3D application with Web Audio synthesis, Text-to-Speech (TTS) dialogue, a FNaF-inspired security monitor start screen, a multi-wave spaceship boss ambush, and a dramatic final standoff.
+A stylized 3D action-shooter and cutscene experience set on volcanic Jupiter in 2011, built as a self-contained single-file HTML5 Canvas 3D application with Web Audio synthesis, Text-to-Speech (TTS) dialogue, a spaceship boss ambush, and a dramatic final standoff.
 
 ## Story Overview
 
@@ -13,11 +13,8 @@ In **2011**, a crew wearing full planetary spacesuits—**CaseOh**, **iShowSpeed
 
 ## Features
 
-- **FNaF Security Camera Menu (`CAM 01`)**: Live 3D view of CaseOh in a spacesuit under a flickering spotlight, complete with CRT scanlines, static grain, a ticking 2011 timestamp, and random/manual **Keis** glitch flashes (`>> TRIGGER KEIS GLITCH`).
-- **Full 3D Astronaut Spacesuits**: Every crew member features a spacesuit torso, oxygen backpack, boots, helmet, and visor, plus animated ragdoll knockbacks during the intro attack.
 - **Volcanic Jupiter Arena & Spaceship Bay**: Sulfur spires, magma fissures, a swirling Jupiter sky, and a walk-in spaceship cargo bay with a blue waypoint beacon.
-- **Multi-Wave Boss Encounter**: Top **Boss Bar** and wave indicator (`WAVE 1 / 3` through `WAVE 3 / 3`) against Joe Bartolozzi's Keis waves.
-- **Web Audio & Text-to-Speech (TTS)**: Procedural sound effects (gunshots, reload clicks, static bursts, Keis chants, impacts) paired with browser Speech Synthesis voice lines (`TTS: ON/OFF`, `SOUND: ON/OFF`, and `CRT: ON/OFF` toggles in the top-right corner).
+- **Web Audio & Text-to-Speech (TTS)**: Procedural sound effects (gunshots, reload clicks, static bursts, Keis chants, impacts) paired with browser Speech Synthesis voice lines (`TTS: ON/OFF`, `SOUND: ON/OFF`, and `CRT: ON/OFF` toggles in the top-right corner)(Doesn't work pretty good).
 
 ## Controls
 
@@ -29,9 +26,4 @@ In **2011**, a crew wearing full planetary spacesuits—**CaseOh**, **iShowSpeed
 
 ## Running the Game
 
-No build step or external dependencies are required. Simply open `index.html` in any modern web browser (or serve it via GitHub Pages).
-
-## Project Structure
-
-- `index.html` — Complete self-contained game engine, 3D perspective renderer, audio/TTS system, UI, and storyline state machine.
-- `README.md` — Project documentation for GitHub.
+Go to https://hosmerim.github.io/2011Jupiter-Incident-CaseOh then play on any device(Mobile has bugs but my claude quota ended)
