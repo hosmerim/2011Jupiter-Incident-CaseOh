@@ -1,0 +1,3252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>2011 Jupiter Incident: CaseOh (3D)</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        body {
+            background-color: #050408;
+            color: #f8fafc;
+            font-family: 'Rajdhani', sans-serif;
+            overflow: hidden;
+            width: 100vw;
+            height: 100vh;
+        }
+
+        #canvas-container {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* Retro 2011 CRT Scanline Overlay */
+        #crt-overlay {
+            pointer-events: none;
+            position: fixed;
+            inset: 0;
+            z-index: 10;
+            background: linear-gradient(
+                rgba(18, 16, 16, 0) 50%,
+                rgba(0, 0, 0, 0.22) 50%
+            );
+            background-size: 100% 3px;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        /* Top Utility Controls */
+        #top-bar {
+            position: fixed;
+            top: 14px;
+            right: 16px;
+            z-index: 40;
+            display: flex;
+            gap: 10px;
+        }
+
+        .util-btn {
+            background: rgba(15, 12, 25, 0.85);
+            border: 2px solid #ff6b35;
+            color: #fff;
+            font-family: 'Press Start 2P', monospace;
+            font-size: 10px;
+            padding: 8px 12px;
+            border-radius: 6px;
+            cursor: pointer;
+            box-shadow: 0 4px 12px rgba(255, 107, 53, 0.3);
+            transition: all 0.15s;
+        }
+
+        .util-btn:hover {
+            background: #ff6b35;
+            color: #09090b;
+        }
+
+        /* Title Screen */
+        #title-screen {
+            position: fixed;
+            inset: 0;
+            z-index: 35;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: clamp(22px, 4vw, 48px);
+            background: radial-gradient(circle at 68% 50%, rgba(12, 16, 26, 0.12) 0%, rgba(3, 3, 6, 0.92) 72%, #010102 100%);
+            box-shadow: inset 0 0 130px rgba(0, 0, 0, 0.98);
+            overflow: hidden;
+        }
+
+        /* FNaF Static Canvas & Glitch Overlay */
+        #fnaf-static-canvas {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 2;
+            opacity: 0.14;
+            mix-blend-mode: screen;
+        }
+
+        #fnaf-static-canvas.burst {
+            opacity: 0.78;
+        }
+
+        #fnaf-glitch-flash {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            z-index: 3;
+            opacity: 0;
+            background: repeating-linear-gradient(
+                0deg,
+                rgba(255, 0, 60, 0.16) 0px,
+                rgba(255, 0, 60, 0.16) 2px,
+                rgba(0, 255, 255, 0.16) 2px,
+                rgba(0, 255, 255, 0.16) 4px,
+                transparent 4px,
+                transparent 9px
+            );
+        }
+
+        #fnaf-glitch-flash.active {
+            opacity: 1;
+            animation: fnafTear 0.08s steps(2) infinite;
+        }
+
+        @keyframes fnafTear {
+            0% { transform: translate(-8px, 2px) skewX(-6deg); filter: hue-rotate(90deg); }
+            50% { transform: translate(10px, -3px) skewX(8deg); filter: hue-rotate(-90deg); }
+            100% { transform: translate(-4px, 1px) skewX(-3deg); }
+        }
+
+        .fnaf-cam-header {
+            position: relative;
+            z-index: 5;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            width: 100%;
+            padding-right: 170px;
+            font-family: 'Press Start 2P', monospace;
+            font-size: clamp(9px, 1.2vw, 12px);
+            color: #e2e8f0;
+            text-shadow: 0 0 8px rgba(255, 255, 255, 0.45);
+        }
+
+        .fnaf-rec {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            color: #f8fafc;
+        }
+
+        .rec-dot {
+            width: 13px;
+            height: 13px;
+            border-radius: 50%;
+            background: #ef4444;
+            box-shadow: 0 0 12px #ef4444;
+            animation: recBlink 1.1s steps(2) infinite;
+        }
+
+        @keyframes recBlink {
+            0%, 49% { opacity: 1; }
+            50%, 100% { opacity: 0.15; }
+        }
+
+        .fnaf-main-layout {
+            position: relative;
+            z-index: 5;
+            max-width: 560px;
+            margin: auto 0;
+            text-align: left;
+        }
+
+        .era-badge {
+            display: inline-block;
+            font-family: 'Press Start 2P', monospace;
+            font-size: 10px;
+            color: #94a3b8;
+            letter-spacing: 2px;
+            margin-bottom: 14px;
+            text-shadow: 0 0 6px rgba(148, 163, 184, 0.4);
+        }
+
+        .game-title {
+            font-family: 'Press Start 2P', monospace;
+            font-size: clamp(20px, 3.3vw, 38px);
+            line-height: 1.42;
+            color: #f8fafc;
+            text-shadow: -2px 0 rgba(239, 68, 68, 0.8), 2px 0 rgba(56, 189, 248, 0.8), 0 0 18px rgba(255, 255, 255, 0.25);
+            margin-bottom: 18px;
+        }
+
+        .game-title.glitch-text {
+            color: #fef08a;
+            text-shadow: -5px 0 #ef4444, 5px 0 #06b6d4;
+            transform: skewX(-6deg);
+        }
+
+        .fnaf-menu-options {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 16px;
+            margin: 26px 0;
+        }
+
+        .fnaf-menu-btn {
+            background: transparent;
+            border: none;
+            color: #e2e8f0;
+            font-family: 'Press Start 2P', monospace;
+            font-size: clamp(15px, 2.1vw, 22px);
+            cursor: pointer;
+            padding: 8px 4px;
+            text-align: left;
+            letter-spacing: 1.5px;
+            text-shadow: 0 0 10px rgba(255, 255, 255, 0.35);
+            transition: color 0.12s, transform 0.12s;
+        }
+
+        .fnaf-menu-btn .chevron {
+            display: inline-block;
+            color: #ef4444;
+            opacity: 0;
+            margin-right: 10px;
+            transition: opacity 0.12s, transform 0.12s;
+        }
+
+        .fnaf-menu-btn:hover,
+        .fnaf-menu-btn:focus {
+            color: #ffffff;
+            transform: translateX(6px);
+            text-shadow: -2px 0 #ef4444, 2px 0 #38bdf8, 0 0 16px #fff;
+        }
+
+        .fnaf-menu-btn:hover .chevron,
+        .fnaf-menu-btn:focus .chevron {
+            opacity: 1;
+        }
+
+        .game-desc {
+            max-width: 490px;
+            font-size: clamp(14px, 1.5vw, 17px);
+            color: #94a3b8;
+            line-height: 1.5;
+            border-left: 2px solid #475569;
+            padding-left: 14px;
+        }
+
+        .fnaf-footer {
+            position: relative;
+            z-index: 5;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            font-family: 'Press Start 2P', monospace;
+            font-size: 9px;
+            color: #64748b;
+        }
+
+        .crew-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+        .crew-tag {
+            background: rgba(15, 23, 42, 0.65);
+            border: 1px solid rgba(100, 116, 139, 0.4);
+            padding: 4px 8px;
+            border-radius: 3px;
+            font-family: 'Rajdhani', sans-serif;
+            font-weight: 700;
+            font-size: 12px;
+            color: #cbd5e1;
+        }
+
+        .crew-tag.player {
+            border-color: #ef4444;
+            color: #fca5a5;
+        }
+
+        .primary-btn {
+            font-family: 'Press Start 2P', monospace;
+            font-size: clamp(13px, 1.8vw, 17px);
+            padding: 18px 32px;
+            background: linear-gradient(180deg, #ff6b35 0%, #d90429 100%);
+            color: #fff;
+            border: 3px solid #ffb703;
+            border-radius: 10px;
+            cursor: pointer;
+            box-shadow: 0 6px 0 #6a040f, 0 0 25px rgba(255, 107, 53, 0.65);
+            transition: transform 0.1s, filter 0.15s;
+        }
+
+        .primary-btn:hover {
+            filter: brightness(1.12);
+            transform: translateY(-2px);
+        }
+
+        .primary-btn:active {
+            transform: translateY(3px);
+            box-shadow: 0 3px 0 #6a040f;
+        }
+
+        /* 3D Floating Labels Overlay */
+        #labels-container {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 12;
+            overflow: hidden;
+        }
+
+        .world-label {
+            position: absolute;
+            transform: translate(-50%, -100%);
+            font-family: 'Press Start 2P', monospace;
+            font-size: 10px;
+            padding: 4px 8px;
+            border-radius: 4px;
+            background: rgba(10, 10, 18, 0.8);
+            border: 1px solid rgba(255, 255, 255, 0.35);
+            color: #fff;
+            white-space: nowrap;
+            text-shadow: 0 1px 2px #000;
+        }
+
+        .keis-chant-bubble {
+            position: absolute;
+            transform: translate(-50%, -130%);
+            font-family: 'Press Start 2P', monospace;
+            font-size: 9px;
+            padding: 5px 8px;
+            border-radius: 6px;
+            background: rgba(185, 28, 28, 0.9);
+            border: 1px solid #fca5a5;
+            color: #fef08a;
+            white-space: nowrap;
+            animation: jitter 0.15s infinite;
+        }
+
+        @keyframes jitter {
+            0% { transform: translate(-50%, -130%) rotate(-1.5deg); }
+            50% { transform: translate(-48%, -133%) rotate(1.5deg); }
+            100% { transform: translate(-50%, -130%) rotate(-1.5deg); }
+        }
+
+        /* FPS Gameplay HUD */
+        #fps-hud {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 20;
+        }
+
+        .hud-top-left {
+            position: absolute;
+            top: 14px;
+            left: 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .hud-box {
+            background: rgba(12, 10, 22, 0.82);
+            border: 2px solid rgba(255, 107, 53, 0.65);
+            border-radius: 8px;
+            padding: 10px 14px;
+            min-width: 230px;
+        }
+
+        .hud-row {
+            display: flex;
+            justify-content: space-between;
+            font-family: 'Press Start 2P', monospace;
+            font-size: 10px;
+            color: #ffb703;
+            margin-bottom: 6px;
+        }
+
+        .hp-track {
+            width: 100%;
+            height: 14px;
+            background: #1e1b2e;
+            border-radius: 4px;
+            overflow: hidden;
+            border: 1px solid #475569;
+        }
+
+        .hp-bar {
+            height: 100%;
+            width: 100%;
+            background: linear-gradient(90deg, #ef4444, #22c55e);
+            transition: width 0.15s;
+        }
+
+        .ammo-pips {
+            display: flex;
+            gap: 5px;
+            margin-top: 4px;
+        }
+
+        .pip {
+            width: 14px;
+            height: 22px;
+            background: linear-gradient(180deg, #fbbf24 0%, #d97706 70%, #b91c1c 70%);
+            border: 1px solid #fef08a;
+            border-radius: 2px;
+        }
+
+        .pip.spent {
+            opacity: 0.2;
+            transform: scaleY(0.8);
+        }
+
+        /* Joe Bart traitor boss indicator */
+        #joe-boss-bar {
+            position: absolute;
+            top: 76px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: min(440px, 72vw);
+            padding: 10px 14px;
+            background: rgba(12, 5, 12, 0.92);
+            border: 2px solid #dc2626;
+            border-radius: 7px;
+            box-shadow: 0 0 18px rgba(220, 38, 38, 0.45);
+            text-align: center;
+        }
+        #joe-boss-title {
+            margin-bottom: 7px;
+            color: #f87171;
+            font: 10px 'Press Start 2P', monospace;
+            letter-spacing: 1px;
+            text-shadow: 0 0 8px rgba(239, 68, 68, 0.7);
+        }
+        #joe-boss-track {
+            height: 12px;
+            overflow: hidden;
+            background: #290b12;
+            border: 1px solid #7f1d1d;
+            border-radius: 3px;
+        }
+        #joe-boss-fill {
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, #7f1d1d, #ef4444);
+        }
+
+        /* Crosshair */
+        #crosshair {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 24px;
+            height: 24px;
+            transform: translate(-50%, -50%);
+        }
+
+        #crosshair::before, #crosshair::after {
+            content: '';
+            position: absolute;
+            background: #ffb703;
+            box-shadow: 0 0 4px #000;
+        }
+
+        #crosshair::before {
+            top: 11px;
+            left: 2px;
+            width: 20px;
+            height: 2px;
+        }
+
+        #crosshair::after {
+            top: 2px;
+            left: 11px;
+            width: 2px;
+            height: 20px;
+        }
+
+        /* Shout Banner ("I GOT A GUN!", "RELOADING!") */
+        #shout-banner {
+            position: absolute;
+            top: 22%;
+            left: 50%;
+            transform: translate(-50%, -50%) scale(0.8);
+            font-family: 'Press Start 2P', monospace;
+            font-size: clamp(20px, 4vw, 38px);
+            color: #fef08a;
+            text-shadow: 0 4px 0 #b91c1c, 0 0 25px rgba(239, 68, 68, 0.95);
+            opacity: 0;
+            transition: opacity 0.15s, transform 0.15s;
+            text-align: center;
+            pointer-events: none;
+        }
+
+        #shout-banner.active {
+            opacity: 1;
+            transform: translate(-50%, -50%) scale(1.05);
+        }
+
+        /* Objective Banner */
+        #objective-banner {
+            position: absolute;
+            top: 14px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(15, 12, 28, 0.85);
+            border: 2px solid #38bdf8;
+            color: #e0f2fe;
+            font-family: 'Press Start 2P', monospace;
+            font-size: 10px;
+            padding: 10px 16px;
+            border-radius: 8px;
+            text-align: center;
+        }
+
+        /* Pointer Lock Hint */
+        #pointer-hint {
+            position: absolute;
+            bottom: 85px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0, 0, 0, 0.75);
+            border: 1px solid #ffb703;
+            color: #ffb703;
+            font-size: 13px;
+            padding: 6px 14px;
+            border-radius: 6px;
+        }
+
+        /* Cutscene Dialogue Box */
+        #cutscene-box {
+            position: fixed;
+            bottom: 24px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: min(92%, 820px);
+            background: rgba(10, 8, 20, 0.94);
+            border: 3px solid #ff6b35;
+            border-radius: 12px;
+            padding: 18px 22px;
+            z-index: 30;
+            box-shadow: 0 12px 36px rgba(0, 0, 0, 0.85);
+        }
+
+        .cs-header {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 8px;
+            font-family: 'Press Start 2P', monospace;
+            font-size: 11px;
+            color: #ffb703;
+        }
+
+        #cs-text {
+            font-size: clamp(16px, 2vw, 20px);
+            line-height: 1.45;
+            color: #f8fafc;
+            min-height: 48px;
+        }
+
+        .cs-controls {
+            display: flex;
+            justify-content: flex-end;
+            gap: 10px;
+            margin-top: 12px;
+        }
+
+        .cs-btn {
+            font-family: 'Press Start 2P', monospace;
+            font-size: 10px;
+            padding: 10px 14px;
+            border-radius: 6px;
+            border: 2px solid #ffb703;
+            background: #ff6b35;
+            color: #fff;
+            cursor: pointer;
+        }
+
+        .cs-btn.skip {
+            background: transparent;
+            border-color: #64748b;
+            color: #cbd5e1;
+        }
+
+        /* Damage Vignette */
+        #damage-flash {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 18;
+            background: radial-gradient(circle, transparent 55%, rgba(220, 38, 38, 0.65) 100%);
+            opacity: 0;
+            transition: opacity 0.12s;
+        }
+
+        /* Ending Pitch-Black Screen */
+        #ending-screen {
+            position: fixed;
+            inset: 0;
+            background: #000000;
+            z-index: 50;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 24px;
+        }
+
+        #ending-card {
+            opacity: 0;
+            transition: opacity 2s ease-in;
+            max-width: 680px;
+        }
+
+        #ending-card.show {
+            opacity: 1;
+        }
+
+        .end-title {
+            font-family: 'Press Start 2P', monospace;
+            font-size: clamp(18px, 3.8vw, 34px);
+            color: #ef4444;
+            line-height: 1.4;
+            margin-bottom: 18px;
+            text-shadow: 0 0 20px rgba(239, 68, 68, 0.7);
+        }
+
+        .end-summary {
+            font-size: 19px;
+            color: #cbd5e1;
+            line-height: 1.6;
+            margin-bottom: 26px;
+        }
+
+        .end-stats {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 12px;
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid #334155;
+            border-radius: 10px;
+            padding: 16px;
+            margin-bottom: 28px;
+        }
+
+        .end-stat-box span {
+            display: block;
+            font-family: 'Press Start 2P', monospace;
+            font-size: 16px;
+            color: #ffb703;
+            margin-top: 6px;
+        }
+
+        /* Touch Controls for Mobile */
+        #touch-ui {
+            position: fixed;
+            bottom: 16px;
+            left: 16px;
+            right: 16px;
+            z-index: 25;
+            display: none;
+            justify-content: space-between;
+            pointer-events: none;
+        }
+
+        @media (pointer: coarse) {
+            #touch-ui.active {
+                display: flex;
+            }
+        }
+
+        .dpad {
+            pointer-events: auto;
+            display: grid;
+            grid-template-columns: repeat(3, 48px);
+            grid-template-rows: repeat(2, 48px);
+            gap: 6px;
+        }
+
+        .t-btn {
+            background: rgba(255, 255, 255, 0.16);
+            border: 2px solid rgba(255, 183, 3, 0.6);
+            border-radius: 8px;
+            color: #fff;
+            font-family: 'Press Start 2P', monospace;
+            font-size: 12px;
+        }
+
+        .t-actions {
+            pointer-events: auto;
+            display: flex;
+            gap: 12px;
+        }
+
+        .t-act {
+            width: 64px;
+            height: 64px;
+            border-radius: 50%;
+            background: rgba(217, 4, 41, 0.8);
+            border: 2px solid #ffb703;
+            color: #fff;
+            font-family: 'Press Start 2P', monospace;
+            font-size: 9px;
+        }
+    </style>
+</head>
+<body>
+
+<div id="canvas-container"></div>
+<div id="crt-overlay"></div>
+<div id="damage-flash"></div>
+<div id="labels-container"></div>
+
+<!-- Top Utility Buttons -->
+<div id="top-bar">
+    <button id="btn-crt" class="util-btn">CRT: ON</button>
+    <button id="btn-mute" class="util-btn">SOUND: ON</button>
+</div>
+
+<!-- FNaF-Style Security Monitor Title Screen -->
+<div id="title-screen">
+    <canvas id="fnaf-static-canvas"></canvas>
+    <div id="fnaf-glitch-flash"></div>
+
+    <div class="fnaf-cam-header">
+        <div class="fnaf-rec">
+            <span class="rec-dot"></span>
+            <span>REC • CAM 01 - JUPITER ORBITAL SHUTTLE</span>
+        </div>
+        <div id="fnaf-timestamp">11/14/2011 12:00:00 AM</div>
+    </div>
+
+    <div class="fnaf-main-layout">
+        <div class="era-badge">FIVE NIGHTS ON JUPITER // 2011 ARCHIVE</div>
+        <h1 id="fnaf-main-title" class="game-title">2011 JUPITER<br>INCIDENT:<br>CASEOH</h1>
+
+        <div class="fnaf-menu-options">
+            <button id="btn-start-game" class="fnaf-menu-btn">
+                <span class="chevron">&gt;&gt;</span>NEW GAME
+            </button>
+            <button id="btn-continue-menu" class="fnaf-menu-btn hidden">
+                <span class="chevron">&gt;&gt;</span>CONTINUE
+            </button>
+            <button id="btn-trigger-glitch" class="fnaf-menu-btn" style="font-size: clamp(12px, 1.5vw, 16px); color: #94a3b8;">
+                <span class="chevron">&gt;&gt;</span>CAM INTERFERENCE
+            </button>
+        </div>
+
+
+        <p class="game-desc">
+            2011 Jupiter Expedition log recovered. Unidentified flying key entities ("Keis") chanting
+            <em>"Keis keis keis oalgo"</em> ambushed the 5-man crew. Survive the surface and the shuttle bay. Hold <b>SHIFT</b> to sprint.<br>
+            <strong style="color:#e2e8f0;">CONTROLS:</strong> WASD Move • Mouse Aim • Click Fire • R Reload
+        </p>
+    </div>
+
+    <div class="fnaf-footer">
+        <div class="crew-list">
+            <div class="crew-tag player">SUBJECT 01: CaseOh</div>
+            <div class="crew-tag">02: iShowSpeed</div>
+            <div class="crew-tag">03: Mateo Oalgo</div>
+            <div class="crew-tag">04: KreekCraft</div>
+            <div class="crew-tag">05: Joe Bartolozzi</div>
+        </div>
+        <span>© 2011 JUPITER INCIDENT ARCHIVE</span>
+    </div>
+</div>
+
+<!-- 3D FPS HUD -->
+<div id="fps-hud" class="hidden">
+    <div class="hud-top-left">
+        <div class="hud-box">
+            <div class="hud-row">
+                <span>CASEOH ARMOR</span>
+                <span id="hud-hp-val">100%</span>
+            </div>
+            <div class="hp-track">
+                <div id="hud-hp-bar" class="hp-bar"></div>
+            </div>
+        </div>
+        <div class="hud-box">
+            <div class="hud-row">
+                <span id="hud-ammo-text">SHELLS (8/8)</span>
+                <span id="hud-keis-text">KEIS: 0</span>
+            </div>
+            <div id="hud-ammo-pips" class="ammo-pips"></div>
+        </div>
+    </div>
+
+    <div id="objective-banner">ELIMINATE THE KEIS SWARM!</div>
+    <div id="joe-boss-bar" class="hidden" aria-label="Joe Bart traitor boss bar">
+        <div id="joe-boss-title">JOE BART [TRAITOR]</div>
+        <div id="joe-boss-track"><div id="joe-boss-fill"></div></div>
+    </div>
+    <div id="crosshair"></div>
+    <div id="shout-banner">I GOT A GUN!</div>
+    <div id="pointer-hint">Click screen to lock mouse • WASD Move • Space Jump • Left-Click Shoot • R Reload</div>
+</div>
+
+<!-- Cutscene Dialogue Overlay -->
+<div id="cutscene-box" class="hidden">
+    <div class="cs-header">
+        <span id="cs-speaker">MISSION LOG - 2011</span>
+        <span id="cs-counter">1 / 6</span>
+    </div>
+    <div id="cs-text">...</div>
+    <div class="cs-controls">
+        <button id="btn-cs-skip" class="cs-btn skip">SKIP CUTSCENE</button>
+        <button id="btn-cs-next" class="cs-btn">NEXT ▶</button>
+    </div>
+</div>
+
+<!-- Mobile Touch UI -->
+<div id="touch-ui">
+    <div class="dpad">
+        <div></div>
+        <button class="t-btn" data-key="KeyW">▲</button>
+        <div></div>
+        <button class="t-btn" data-key="KeyA">◀</button>
+        <button class="t-btn" data-key="KeyS">▼</button>
+        <button class="t-btn" data-key="KeyD">▶</button>
+    </div>
+    <div class="t-actions">
+        <button id="btn-touch-reload" class="t-act" style="background: rgba(255,107,53,0.85);">R<br>RELOAD</button>
+        <button id="btn-touch-fire" class="t-act">FIRE</button>
+    </div>
+</div>
+
+<!-- Ending Blackout Screen -->
+<div id="ending-screen" class="hidden">
+    <div id="ending-card">
+        <h2 class="end-title">2011 JUPITER INCIDENT: CASEOH<br>— THE END —</h2>
+        <p class="end-summary">
+            After surviving Joe Bartolozzi's crate of Keis inside the spaceship bay, CaseOh pressed the barrel to Joe Bart's head.<br>
+            The screen went pitch black... and a single deafening gunshot echoed across Jupiter.
+        </p>
+        <div class="end-stats">
+            <div class="end-stat-box">KEIS DESTROYED<span id="stat-kills">0</span></div>
+            <div class="end-stat-box">SHOTS FIRED<span id="stat-shots">0</span></div>
+            <div class="end-stat-box">RELOADS<span id="stat-reloads">0</span></div>
+        </div>
+        <button id="btn-continue" class="primary-btn hidden">CONTINUE FROM SAVE</button><button id="btn-replay" class="primary-btn" style="margin-left:10px">NEW GAME</button>
+    </div>
+</div>
+
+<script>
+/**
+ * 2011 JUPITER INCIDENT: CASEOH (3D Three.js Edition)
+ * Complete single-file 3D FPS + Cutscene Engine + Procedural Web Audio & Speech
+ */
+
+// =========================================================
+// 1. PROCEDURAL WEB AUDIO & SPEECH ENGINE
+// =========================================================
+class AudioSystem {
+    constructor() {
+        this.ctx = null;
+        this.muted = false;
+        this.lastChantTime = 0;
+        this.ambientNodes = null;
+    }
+
+    init() {
+        if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            this.ctx = new AudioCtx();
+        }
+        if (this.ctx.state === 'suspended') {
+            this.ctx.resume();
+        }
+    }
+
+    startFnafAmbience() {
+        if (this.muted) return;
+        this.init();
+        if (this.ambientNodes) return;
+
+        const now = this.ctx.currentTime;
+        // Deep eerie security-room drone hum
+        const osc1 = this.ctx.createOscillator();
+        const osc2 = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        const filter = this.ctx.createBiquadFilter();
+
+        osc1.type = 'sawtooth';
+        osc1.frequency.setValueAtTime(52, now);
+        osc2.type = 'sine';
+        osc2.frequency.setValueAtTime(55.5, now);
+
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(135, now);
+
+        gain.gain.setValueAtTime(0.11, now);
+
+        osc1.connect(filter);
+        osc2.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.ctx.destination);
+
+        osc1.start(now);
+        osc2.start(now);
+        this.ambientNodes = { osc1, osc2, gain };
+    }
+
+    stopFnafAmbience() {
+        if (!this.ambientNodes) return;
+        try {
+            this.ambientNodes.osc1.stop();
+            this.ambientNodes.osc2.stop();
+        } catch (e) {}
+        this.ambientNodes = null;
+    }
+
+    playStaticBurst(duration = 0.28) {
+        if (this.muted) return;
+        this.init();
+        const now = this.ctx.currentTime;
+        const bufferSize = Math.floor(this.ctx.sampleRate * duration);
+        const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+            data[i] = (Math.random() * 2 - 1) * (0.65 + 0.35 * Math.sin(i * 0.04));
+        }
+
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = buffer;
+
+        const bandpass = this.ctx.createBiquadFilter();
+        bandpass.type = 'bandpass';
+        bandpass.frequency.setValueAtTime(1450, now);
+
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(0.24, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+        noise.connect(bandpass);
+        bandpass.connect(gain);
+        gain.connect(this.ctx.destination);
+        noise.start(now);
+    }
+
+    toggleMute() {
+        this.muted = !this.muted;
+        if (this.muted) {
+            this.stopFnafAmbience();
+            if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+        } else if (currentState === GameState.MENU) {
+            this.startFnafAmbience();
+        }
+        return this.muted;
+    }
+
+    speak(text, pitch = 0.85, rate = 1.05) {
+        if (this.muted) return;
+        if ('speechSynthesis' in window) {
+            window.speechSynthesis.cancel();
+            const utter = new SpeechSynthesisUtterance(text);
+            utter.pitch = pitch;
+            utter.rate = rate;
+            utter.volume = 1.0;
+            window.speechSynthesis.speak(utter);
+        }
+    }
+
+    playGunshot(isFinal = false) {
+        if (this.muted) return;
+        this.init();
+        const now = this.ctx.currentTime;
+        const duration = isFinal ? 1.8 : 0.38;
+
+        // White noise blast
+        const bufferSize = Math.floor(this.ctx.sampleRate * duration);
+        const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+            data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (this.ctx.sampleRate * (isFinal ? 0.45 : 0.08)));
+        }
+
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = buffer;
+
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(isFinal ? 2200 : 2800, now);
+        filter.frequency.exponentialRampToValueAtTime(90, now + duration);
+
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(isFinal ? 1.0 : 0.75, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+        noise.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.ctx.destination);
+        noise.start(now);
+
+        // Low-end punch oscillator
+        const osc = this.ctx.createOscillator();
+        const oscGain = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(isFinal ? 140 : 180, now);
+        osc.frequency.exponentialRampToValueAtTime(28, now + (isFinal ? 0.6 : 0.16));
+
+        oscGain.gain.setValueAtTime(isFinal ? 0.9 : 0.55, now);
+        oscGain.gain.exponentialRampToValueAtTime(0.001, now + (isFinal ? 0.6 : 0.16));
+
+        osc.connect(oscGain);
+        oscGain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + (isFinal ? 0.65 : 0.18));
+    }
+
+    playReload() {
+        if (this.muted) return;
+        this.init();
+        const now = this.ctx.currentTime;
+
+        // Metallic pump clack-clack
+        [0, 0.18].forEach((offset, idx) => {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'square';
+            osc.frequency.setValueAtTime(idx === 0 ? 520 : 780, now + offset);
+            osc.frequency.exponentialRampToValueAtTime(190, now + offset + 0.09);
+
+            gain.gain.setValueAtTime(0.3, now + offset);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.09);
+
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now + offset);
+            osc.stop(now + offset + 0.1);
+        });
+    }
+
+    playKeisChant() {
+        if (this.muted) return;
+        this.init();
+        const now = this.ctx.currentTime;
+        if (now - this.lastChantTime < 2.2) return;
+        this.lastChantTime = now;
+
+        // Creepy metallic key jingle + rhythmic chant tones ("Keis keis keis oalgo")
+        const notes = [620, 620, 620, 490, 410];
+        notes.forEach((freq, i) => {
+            const t = now + i * 0.14;
+            const osc = this.ctx.createOscillator();
+            const mod = this.ctx.createOscillator();
+            const modGain = this.ctx.createGain();
+            const mainGain = this.ctx.createGain();
+
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(freq, t);
+
+            mod.type = 'sine';
+            mod.frequency.setValueAtTime(38, t);
+            modGain.gain.setValueAtTime(65, t);
+
+            mainGain.gain.setValueAtTime(0.14, t);
+            mainGain.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+
+            mod.connect(modGain);
+            modGain.connect(osc.frequency);
+            osc.connect(mainGain);
+            mainGain.connect(this.ctx.destination);
+
+            osc.start(t);
+            mod.start(t);
+            osc.stop(t + 0.13);
+            mod.stop(t + 0.13);
+        });
+    }
+
+    playExplosion() {
+        if (this.muted) return;
+        this.init();
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(110, now);
+        osc.frequency.exponentialRampToValueAtTime(22, now + 0.45);
+        gain.gain.setValueAtTime(0.6, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.46);
+    }
+}
+
+const audio = new AudioSystem();
+
+// =========================================================
+// 2. GAME STATE & CONFIGURATION
+// =========================================================
+const GameState = {
+    MENU: 'MENU',
+    QUEST: 'QUEST',
+    INTRO_CUTSCENE: 'INTRO_CUTSCENE',
+    ACT1_SURFACE: 'ACT1_SURFACE',
+    RETURN_TO_SHIP: 'RETURN_TO_SHIP',
+    BETRAYAL_CUTSCENE: 'BETRAYAL_CUTSCENE',
+    ACT2_SHIP_AMBUSH: 'ACT2_SHIP_AMBUSH',
+    JOE_BOSS: 'JOE_BOSS',
+    BAD_ENDING: 'BAD_ENDING',
+    ENDING_CUTSCENE: 'ENDING_CUTSCENE',
+    BLACKOUT: 'BLACKOUT'
+};
+
+let currentState = GameState.MENU;
+let stats = { kills: 0, shots: 0, reloads: 0 };
+let joeBossHP = 100;
+let badEndingStarted = false;
+
+// Player physics & weapon state
+const player = {
+    pos: new THREE.Vector3(0, 2.2, 16),
+    vel: new THREE.Vector3(0, 0, 0),
+    yaw: 0,
+    pitch: 0,
+    speed: 14,
+    hp: 100,
+    maxHp: 100,
+    ammo: 8,
+    maxAmmo: 8,
+    reloading: false,
+    reloadTimer: 0,
+    canJump: true,
+    bobTimer: 0
+};
+
+const keysPressed = {};
+let isPointerLocked = false;
+let isDraggingLook = false;
+let prevMouse = { x: 0, y: 0 };
+
+// =========================================================
+// 3. THREE.JS SCENE, LIGHTING & JUPITER ENVIRONMENT
+// =========================================================
+const container = document.getElementById('canvas-container');
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x2b1206);
+scene.fog = new THREE.FogExp2(0x3a1808, 0.011);
+
+const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 500);
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+container.appendChild(renderer.domElement);
+
+// Lighting
+const hemiLight = new THREE.HemisphereLight(0xffb703, 0x3b1306, 1.1);
+scene.add(hemiLight);
+
+const sunLight = new THREE.DirectionalLight(0xff9e44, 1.4);
+sunLight.position.set(45, 70, 30);
+sunLight.castShadow = true;
+scene.add(sunLight);
+
+const shipInteriorLight = new THREE.PointLight(0x38bdf8, 1.8, 35);
+shipInteriorLight.position.set(0, 6, -28);
+scene.add(shipInteriorLight);
+
+// Jupiter Surface Terrain (Cratered Orange/Amber Ground)
+const groundGeo = new THREE.PlaneGeometry(260, 260, 64, 64);
+groundGeo.rotateX(-Math.PI / 2);
+const posAttr = groundGeo.attributes.position;
+for (let i = 0; i < posAttr.count; i++) {
+    const x = posAttr.getX(i);
+    const z = posAttr.getZ(i);
+    // Flatten near spaceship landing pad (z < -12) and spawn area
+    const distCenter = Math.hypot(x, z - 6);
+    const distShip = Math.hypot(x, z + 26);
+    let h = Math.sin(x * 0.08) * Math.cos(z * 0.08) * 1.4 + Math.sin(x * 0.22 + z * 0.18) * 0.45;
+    if (distCenter < 16 || distShip < 18) {
+        h *= 0.12;
+    }
+    posAttr.setY(i, h);
+}
+groundGeo.computeVertexNormals();
+
+const groundMat = new THREE.MeshStandardMaterial({
+    color: 0xb85014,
+    roughness: 0.88,
+    metalness: 0.08
+});
+const groundMesh = new THREE.Mesh(groundGeo, groundMat);
+groundMesh.receiveShadow = true;
+scene.add(groundMesh);
+
+// Rocky Jupiter Boulders around the arena
+const rockMat = new THREE.MeshStandardMaterial({ color: 0x6e2b09, roughness: 0.9 });
+const arenaRocks = [];
+for (let i = 0; i < 36; i++) {
+    const angle = (i / 36) * Math.PI * 2;
+    const radius = 24 + (i % 5) * 9;
+    const rx = Math.cos(angle) * radius;
+    const rz = Math.sin(angle) * radius;
+    if (Math.abs(rx) < 12 && rz < -12) continue; // Keep spaceship entrance clear
+    const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(1.4 + (i % 3) * 0.8, 0), rockMat);
+    rock.position.set(rx, 0.8, rz);
+    rock.rotation.set(i, i * 0.7, 0);
+    scene.add(rock);
+    arenaRocks.push({ mesh: rock, radius: 1.4 + (i % 3) * 0.8 });
+}
+
+// Giant Swirled Jupiter Planet & Rings in the Sky
+const jupiterGroup = new THREE.Group();
+jupiterGroup.position.set(-55, 68, -135);
+const jupiterSphere = new THREE.Mesh(
+    new THREE.SphereGeometry(34, 32, 32),
+    new THREE.MeshStandardMaterial({
+        color: 0xe07a22,
+        emissive: 0x5c2404,
+        roughness: 0.6
+    })
+);
+jupiterGroup.add(jupiterSphere);
+
+// Great Red Spot
+const redSpot = new THREE.Mesh(
+    new THREE.SphereGeometry(7.5, 16, 16),
+    new THREE.MeshBasicMaterial({ color: 0xb91c1c })
+);
+redSpot.scale.set(1.5, 0.9, 0.4);
+redSpot.position.set(12, -6, 31);
+jupiterGroup.add(redSpot);
+
+// Jupiter Ring
+const ringMesh = new THREE.Mesh(
+    new THREE.RingGeometry(42, 54, 48),
+    new THREE.MeshBasicMaterial({ color: 0xfdba74, side: THREE.DoubleSide, transparent: true, opacity: 0.35 })
+);
+ringMesh.rotation.x = Math.PI * 0.42;
+ringMesh.rotation.y = 0.2;
+jupiterGroup.add(ringMesh);
+scene.add(jupiterGroup);
+
+// =========================================================
+// 4. SPACESHIP INTERIOR & EXTERIOR (ACT 2 ARENA)
+// =========================================================
+const spaceshipGroup = new THREE.Group();
+spaceshipGroup.position.set(0, 0, -28);
+
+// Floor of Spaceship Bay
+const bayFloor = new THREE.Mesh(
+    new THREE.BoxGeometry(20, 0.5, 22),
+    new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.6, roughness: 0.3 })
+);
+bayFloor.position.set(0, 0.25, 0);
+spaceshipGroup.add(bayFloor);
+
+// Boarding Ramp
+const ramp = new THREE.Mesh(
+    new THREE.BoxGeometry(8, 0.4, 7),
+    new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.7, roughness: 0.3 })
+);
+ramp.position.set(0, 0.1, 13.5);
+ramp.rotation.x = 0.08;
+spaceshipGroup.add(ramp);
+
+// Hull Walls (Left, Right, Back, Roof)
+const hullMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.5, roughness: 0.4 });
+const leftWall = new THREE.Mesh(new THREE.BoxGeometry(1, 8, 22), hullMat);
+leftWall.position.set(-9.5, 4, 0);
+spaceshipGroup.add(leftWall);
+
+const rightWall = new THREE.Mesh(new THREE.BoxGeometry(1, 8, 22), hullMat);
+rightWall.position.set(9.5, 4, 0);
+spaceshipGroup.add(rightWall);
+
+const backWall = new THREE.Mesh(new THREE.BoxGeometry(20, 8, 1), hullMat);
+backWall.position.set(0, 4, -10.5);
+spaceshipGroup.add(backWall);
+
+const roof = new THREE.Mesh(new THREE.BoxGeometry(20, 0.8, 22), hullMat);
+roof.position.set(0, 8.2, 0);
+spaceshipGroup.add(roof);
+
+// Glowing Waypoint Beacon at Spaceship Entrance
+const waypointBeacon = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.6, 1.6, 12, 16, 1, true),
+    new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.35, side: THREE.DoubleSide })
+);
+waypointBeacon.position.set(0, 6, 13);
+waypointBeacon.visible = false;
+spaceshipGroup.add(waypointBeacon);
+
+// The Infamous "Box of Keis" inside the Spaceship
+const keisCrate = new THREE.Mesh(
+    new THREE.BoxGeometry(3.2, 2.6, 3.2),
+    new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.5 })
+);
+keisCrate.position.set(0, 1.8, -4);
+spaceshipGroup.add(keisCrate);
+
+scene.add(spaceshipGroup);
+
+// =========================================================
+// 5. STYLIZED 3D CREW CHARACTER BUILDER
+// =========================================================
+const labelsContainer = document.getElementById('labels-container');
+
+function createCrewMember(config) {
+    const group = new THREE.Group();
+
+    // Torso
+    const torso = new THREE.Mesh(
+        new THREE.BoxGeometry(config.width, config.height, config.depth),
+        new THREE.MeshStandardMaterial({ color: config.shirtColor })
+    );
+    torso.position.y = config.height / 2 + 0.9;
+    group.add(torso);
+
+    // Legs
+    const legGeo = new THREE.BoxGeometry(config.width * 0.36, 0.95, config.depth * 0.7);
+    const legMat = new THREE.MeshStandardMaterial({ color: 0x1e293b });
+    const leftLeg = new THREE.Mesh(legGeo, legMat);
+    leftLeg.position.set(-config.width * 0.24, 0.48, 0);
+    const rightLeg = new THREE.Mesh(legGeo, legMat);
+    rightLeg.position.set(config.width * 0.24, 0.48, 0);
+    group.add(leftLeg, rightLeg);
+
+    // Head
+    const head = new THREE.Mesh(
+        new THREE.BoxGeometry(0.85, 0.85, 0.85),
+        new THREE.MeshStandardMaterial({ color: config.skinColor })
+    );
+    head.position.y = config.height + 1.45;
+    group.add(head);
+
+    // Intense Eyes for FNaF Menu & Closeups
+    const eyeWhiteGeo = new THREE.BoxGeometry(0.18, 0.14, 0.06);
+    const eyeWhiteMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const pupilGeo = new THREE.BoxGeometry(0.08, 0.09, 0.08);
+    const pupilMat = new THREE.MeshBasicMaterial({ color: 0x050505 });
+
+    const leftEyeW = new THREE.Mesh(eyeWhiteGeo, eyeWhiteMat);
+    leftEyeW.position.set(-0.2, config.height + 1.5, 0.42);
+    const rightEyeW = new THREE.Mesh(eyeWhiteGeo, eyeWhiteMat);
+    rightEyeW.position.set(0.2, config.height + 1.5, 0.42);
+
+    const leftPupil = new THREE.Mesh(pupilGeo, pupilMat);
+    leftPupil.position.set(-0.2, config.height + 1.5, 0.43);
+    const rightPupil = new THREE.Mesh(pupilGeo, pupilMat);
+    rightPupil.position.set(0.2, config.height + 1.5, 0.43);
+    group.add(leftEyeW, rightEyeW, leftPupil, rightPupil);
+
+    // Hair / Hat
+    const hair = new THREE.Mesh(
+        new THREE.BoxGeometry(0.92, 0.35, 0.92),
+        new THREE.MeshStandardMaterial({ color: config.hairColor })
+    );
+    hair.position.y = config.height + 1.92;
+    group.add(hair);
+
+    // Special Features (CaseOh's ginger beard, Kreekcraft's hat)
+    if (config.hasBeard) {
+        const beard = new THREE.Mesh(
+            new THREE.BoxGeometry(0.92, 0.45, 0.92),
+            new THREE.MeshStandardMaterial({ color: 0xd9531e })
+        );
+        beard.position.set(0, config.height + 1.25, 0.04);
+        group.add(beard);
+    }
+    if (config.hasHat) {
+        const brim = new THREE.Mesh(
+            new THREE.BoxGeometry(1.25, 0.1, 1.25),
+            new THREE.MeshStandardMaterial({ color: 0x78350f })
+        );
+        brim.position.y = config.height + 1.88;
+        group.add(brim);
+    }
+
+    // ---- Astronaut gear: white suit, helmet with visor, backpack, boots, gloves ----
+    const suitMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.5, metalness: 0.1 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: config.shirtColor, roughness: 0.5 });
+    const greyMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.4, metalness: 0.5 });
+
+    // Suit torso shell (slightly larger than the torso so it covers the old shirt)
+    const suitTorso = new THREE.Mesh(
+        new THREE.BoxGeometry(config.width + 0.1, config.height + 0.06, config.depth + 0.1), suitMat);
+    suitTorso.position.y = config.height / 2 + 0.9;
+    group.add(suitTorso);
+
+    // Colored chest stripe (keeps each crew member's identity color)
+    const stripe = new THREE.Mesh(
+        new THREE.BoxGeometry(config.width + 0.14, 0.22, config.depth + 0.14), trimMat);
+    stripe.position.y = config.height * 0.62 + 0.9;
+    group.add(stripe);
+
+    // Chest control panel
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.32, 0.06), greyMat);
+    panel.position.set(0, config.height * 0.3 + 0.9, config.depth / 2 + 0.08);
+    group.add(panel);
+    const led = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.04),
+        new THREE.MeshBasicMaterial({ color: 0x22c55e }));
+    led.position.set(0.14, config.height * 0.3 + 0.9, config.depth / 2 + 0.12);
+    group.add(led);
+
+    // Suit legs + boots
+    const suitLegGeo = new THREE.BoxGeometry(config.width * 0.4, 0.95, config.depth * 0.75);
+    const sLeft = new THREE.Mesh(suitLegGeo, suitMat);
+    sLeft.position.set(-config.width * 0.24, 0.48, 0);
+    const sRight = new THREE.Mesh(suitLegGeo, suitMat);
+    sRight.position.set(config.width * 0.24, 0.48, 0);
+    group.add(sLeft, sRight);
+    const bootGeo = new THREE.BoxGeometry(config.width * 0.42, 0.22, config.depth * 0.95);
+    const bLeft = new THREE.Mesh(bootGeo, greyMat);
+    bLeft.position.set(-config.width * 0.24, 0.11, 0.05);
+    const bRight = new THREE.Mesh(bootGeo, greyMat);
+    bRight.position.set(config.width * 0.24, 0.11, 0.05);
+    group.add(bLeft, bRight);
+
+    // Arms + gloves
+    const armGeo = new THREE.BoxGeometry(0.34, config.height * 0.85, 0.34);
+    const armY = config.height * 0.58 + 0.9;
+    const armL = new THREE.Mesh(armGeo, suitMat);
+    armL.position.set(-(config.width / 2 + 0.22), armY, 0);
+    const armR = new THREE.Mesh(armGeo, suitMat);
+    armR.position.set(config.width / 2 + 0.22, armY, 0);
+    group.add(armL, armR);
+    const gloveGeo = new THREE.BoxGeometry(0.38, 0.28, 0.38);
+    const gL = new THREE.Mesh(gloveGeo, greyMat);
+    gL.position.set(-(config.width / 2 + 0.22), armY - config.height * 0.45, 0);
+    const gR = new THREE.Mesh(gloveGeo, greyMat);
+    gR.position.set(config.width / 2 + 0.22, armY - config.height * 0.45, 0);
+    group.add(gL, gR);
+
+    // Life-support backpack
+    const pack = new THREE.Mesh(
+        new THREE.BoxGeometry(config.width * 0.8, config.height * 0.8, 0.5), greyMat);
+    pack.position.set(0, config.height * 0.55 + 0.9, -(config.depth / 2 + 0.3));
+    group.add(pack);
+
+    // Neck ring
+    const neck = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.16, 1.05), greyMat);
+    neck.position.y = config.height + 0.95;
+    group.add(neck);
+
+    // Helmet: clear glass shell + glowing visor. Face stays visible through the glass.
+    const helmet = new THREE.Mesh(
+        new THREE.SphereGeometry(0.95, 20, 16),
+        new THREE.MeshStandardMaterial({
+            color: 0xbfe6ff, transparent: true, opacity: 0.28,
+            roughness: 0.05, metalness: 0.3, depthWrite: false
+        }));
+    helmet.position.y = config.height + 1.5;
+    group.add(helmet);
+    const helmetRim = new THREE.Mesh(new THREE.TorusGeometry(0.78, 0.08, 8, 20), suitMat);
+    helmetRim.rotation.x = Math.PI / 2;
+    helmetRim.position.y = config.height + 1.1;
+    group.add(helmetRim);
+    const antenna = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.4, 0.06), greyMat);
+    antenna.position.set(0.55, config.height + 2.3, 0);
+    group.add(antenna);
+
+    // Floating HTML Name Label
+    const labelEl = document.createElement('div');
+    labelEl.className = 'world-label';
+    labelEl.textContent = config.name;
+    if (config.labelColor) labelEl.style.color = config.labelColor;
+    labelsContainer.appendChild(labelEl);
+
+    scene.add(group);
+    return {
+        name: config.name,
+        mesh: group,
+        labelEl,
+        alive: true,
+        headHeight: config.height + 2.3
+    };
+}
+
+const crew = {
+    caseoh: createCrewMember({
+        name: 'CaseOh',
+        width: 1.95,
+        height: 1.65,
+        depth: 1.45,
+        shirtColor: 0x2563eb,
+        skinColor: 0xfcd5b5,
+        hairColor: 0xd9531e,
+        hasBeard: true,
+        labelColor: '#ffb703'
+    }),
+    speed: createCrewMember({
+        name: 'iShowSpeed',
+        width: 0.95,
+        height: 1.45,
+        depth: 0.65,
+        shirtColor: 0xdc2626,
+        skinColor: 0x5c3824,
+        hairColor: 0x0f0f0f
+    }),
+    mateo: createCrewMember({
+        name: 'Mateo Oalgo',
+        width: 0.95,
+        height: 1.4,
+        depth: 0.65,
+        shirtColor: 0x16a34a,
+        skinColor: 0xe0ac69,
+        hairColor: 0x271811
+    }),
+    kreek: createCrewMember({
+        name: 'KreekCraft',
+        width: 0.95,
+        height: 1.45,
+        depth: 0.65,
+        shirtColor: 0x991b1b,
+        skinColor: 0xfad7bd,
+        hairColor: 0x451a03,
+        hasHat: true
+    }),
+    joe: createCrewMember({
+        name: 'Joe Bart',
+        width: 1.0,
+        height: 1.5,
+        depth: 0.68,
+        shirtColor: 0x1e293b,
+        skinColor: 0xf1c27d,
+        hairColor: 0x1c1917
+    })
+};
+
+function resetCrewPositions() {
+    crew.caseoh.mesh.position.set(-4.5, 0, 6);
+    crew.speed.mesh.position.set(-1.5, 0, 5);
+    crew.mateo.mesh.position.set(1.5, 0, 5);
+    crew.kreek.mesh.position.set(4.2, 0, 5.5);
+    crew.joe.mesh.position.set(6.5, 0, 3.5);
+
+    Object.values(crew).forEach(c => {
+        c.alive = true;
+        c.mesh.visible = true;
+        c.mesh.rotation.set(0, 0, 0);
+        c.labelEl.style.display = 'block';
+    });
+    // Restore Joe's ordinary crew label for a fresh run.
+    crew.joe.labelEl.textContent = 'Joe Bart';
+    crew.joe.labelEl.style.color = '';
+    document.getElementById('joe-boss-bar').classList.add('hidden');
+}
+
+// =========================================================
+// 6. 3D FIRST-PERSON SHOTGUN VIEWMODEL
+// =========================================================
+const weaponGroup = new THREE.Group();
+const gunBarrel = new THREE.Mesh(
+    new THREE.BoxGeometry(0.14, 0.16, 0.95),
+    new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.85, roughness: 0.2 })
+);
+gunBarrel.position.set(0, 0, -0.35);
+weaponGroup.add(gunBarrel);
+
+const gunStock = new THREE.Mesh(
+    new THREE.BoxGeometry(0.16, 0.22, 0.45),
+    new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.7 })
+);
+gunStock.position.set(0, -0.06, 0.22);
+weaponGroup.add(gunStock);
+
+const pumpGrip = new THREE.Mesh(
+    new THREE.BoxGeometry(0.18, 0.14, 0.32),
+    new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.6 })
+);
+pumpGrip.position.set(0, -0.05, -0.35);
+weaponGroup.add(pumpGrip);
+
+const muzzleFlash = new THREE.Mesh(
+    new THREE.SphereGeometry(0.24, 8, 8),
+    new THREE.MeshBasicMaterial({ color: 0xfef08a })
+);
+muzzleFlash.position.set(0, 0.02, -0.92);
+muzzleFlash.visible = false;
+weaponGroup.add(muzzleFlash);
+
+weaponGroup.position.set(0.42, -0.36, -0.65);
+camera.add(weaponGroup);
+scene.add(camera);
+
+let weaponRecoil = 0;
+
+// =========================================================
+// 7. 3D "KEIS" FLYING KEY ENEMY SYSTEM
+// =========================================================
+let keisEnemies = [];
+let bullets = [];
+let particles = [];
+
+function createKeisMesh() {
+    const keyGroup = new THREE.Group();
+    const goldMat = new THREE.MeshStandardMaterial({
+        color: 0xfbbf24,
+        emissive: 0x78350f,
+        metalness: 0.85,
+        roughness: 0.2
+    });
+
+    // Key Bow (Circular ring head)
+    const bow = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.14, 10, 20), goldMat);
+    bow.position.set(0, 0.5, 0);
+    keyGroup.add(bow);
+
+    // Glowing Red Eyes inside the Key Bow
+    const eyeGeo = new THREE.SphereGeometry(0.11, 8, 8);
+    const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff0000 });
+    const leftEye = new THREE.Mesh(eyeGeo, eyeMat);
+    leftEye.position.set(-0.18, 0.52, 0.1);
+    const rightEye = new THREE.Mesh(eyeGeo, eyeMat);
+    rightEye.position.set(0.18, 0.52, 0.1);
+    keyGroup.add(leftEye, rightEye);
+
+    // Key Shaft
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 1.35, 10), goldMat);
+    shaft.position.set(0, -0.45, 0);
+    keyGroup.add(shaft);
+
+    // Key Teeth
+    const tooth1 = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.16, 0.14), goldMat);
+    tooth1.position.set(0.22, -0.75, 0);
+    const tooth2 = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.16, 0.14), goldMat);
+    tooth2.position.set(0.25, -1.02, 0);
+    keyGroup.add(tooth1, tooth2);
+
+    return keyGroup;
+}
+
+function spawnKeis(x, y, z, isShipAmbush = false) {
+    const mesh = createKeisMesh();
+    mesh.position.set(x, y, z);
+    scene.add(mesh);
+
+    const chantEl = document.createElement('div');
+    chantEl.className = 'keis-chant-bubble';
+    chantEl.textContent = 'Keis keis keis oalgo!';
+    labelsContainer.appendChild(chantEl);
+
+    keisEnemies.push({
+        mesh,
+        chantEl,
+        hp: 2,
+        speed: isShipAmbush ? 8.2 : 6.4 + Math.random() * 2.2,
+        phase: Math.random() * Math.PI * 2,
+        attackCooldown: 0,
+        isShipAmbush
+    });
+}
+
+function clearAllKeis() {
+    keisEnemies.forEach(k => {
+        scene.remove(k.mesh);
+        k.chantEl.remove();
+    });
+    keisEnemies = [];
+}
+
+function spawnExplosionParticles(pos, color = 0xfbbf24, count = 16) {
+    for (let i = 0; i < count; i++) {
+        const p = new THREE.Mesh(
+            new THREE.BoxGeometry(0.22, 0.22, 0.22),
+            new THREE.MeshBasicMaterial({ color })
+        );
+        p.position.copy(pos);
+        scene.add(p);
+        particles.push({
+            mesh: p,
+            vel: new THREE.Vector3(
+                (Math.random() - 0.5) * 14,
+                Math.random() * 10 + 2,
+                (Math.random() - 0.5) * 14
+            ),
+            life: 0.75
+        });
+    }
+}
+
+// =========================================================
+// 8. HUD & SHOUT HELPERS
+// =========================================================
+const shoutBanner = document.getElementById('shout-banner');
+let shoutTimeout = null;
+
+function triggerCaseOhShout(text, pitch = 0.78) {
+    shoutBanner.textContent = text;
+    shoutBanner.classList.add('active');
+    audio.speak(text, pitch, 1.05);
+    clearTimeout(shoutTimeout);
+    shoutTimeout = setTimeout(() => {
+        shoutBanner.classList.remove('active');
+    }, 1500);
+}
+
+function updateHUD() {
+    document.getElementById('hud-hp-val').textContent = `${Math.max(0, Math.ceil(player.hp))}%`;
+    document.getElementById('hud-hp-bar').style.width = `${Math.max(0, (player.hp / player.maxHp) * 100)}%`;
+    document.getElementById('hud-ammo-text').textContent = player.reloading
+        ? 'RELOADING!'
+        : `SHELLS (${player.ammo}/${player.maxAmmo})`;
+    document.getElementById('hud-keis-text').textContent = `KEIS: ${keisEnemies.length}`;
+
+    const pipsContainer = document.getElementById('hud-ammo-pips');
+    pipsContainer.innerHTML = '';
+    for (let i = 0; i < player.maxAmmo; i++) {
+        const pip = document.createElement('div');
+        pip.className = 'pip' + (i >= player.ammo ? ' spent' : '');
+        pipsContainer.appendChild(pip);
+    }
+}
+
+// =========================================================
+// 9. WEAPON SHOOTING & RELOADING
+// =========================================================
+function fireWeapon() {
+    if (currentState === GameState.QUEST && !(quest && quest.step === 7)) return;
+    if (
+        currentState !== GameState.QUEST &&
+        currentState !== GameState.ACT1_SURFACE &&
+        currentState !== GameState.RETURN_TO_SHIP &&
+        currentState !== GameState.ACT2_SHIP_AMBUSH &&
+        currentState !== GameState.JOE_BOSS
+    ) return;
+
+    if (player.reloading) return;
+    if (player.ammo <= 0) {
+        startReload();
+        return;
+    }
+
+    player.ammo--;
+    stats.shots++;
+    weaponRecoil = 0.28;
+    muzzleFlash.visible = true;
+    setTimeout(() => { muzzleFlash.visible = false; }, 55);
+
+    audio.playGunshot(false);
+    updateHUD();
+
+    // Shoot Raycast / Projectile from Camera Center
+    const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion).normalize();
+    const startPos = camera.position.clone().addScaledVector(dir, 0.9);
+
+    // Tracer visual bolt
+    const tracer = new THREE.Mesh(
+        new THREE.SphereGeometry(0.16, 6, 6),
+        new THREE.MeshBasicMaterial({ color: 0xfef08a })
+    );
+    tracer.position.copy(startPos);
+    scene.add(tracer);
+    bullets.push({ mesh: tracer, dir, speed: 95, life: 0.7 });
+
+    if (currentState === GameState.QUEST) { questShoot(dir); return; }
+
+    // Generous Hitbox Check against Keis enemies
+    let hitEnemy = null;
+    let closestDist = 65;
+
+    for (const k of keisEnemies) {
+        const toEnemy = k.mesh.position.clone().sub(camera.position);
+        const proj = toEnemy.dot(dir);
+        if (proj > 0 && proj < closestDist) {
+            const perpDist = toEnemy.sub(dir.clone().multiplyScalar(proj)).length();
+            if (perpDist < 1.35) {
+                closestDist = proj;
+                hitEnemy = k;
+            }
+        }
+    }
+
+    if (hitEnemy) {
+        hitEnemy.hp--;
+        spawnExplosionParticles(hitEnemy.mesh.position, 0xfef08a, 8);
+        flashHitMarker(hitEnemy.hp <= 0);
+        if (hitEnemy.hp <= 0) {
+            stats.kills++;
+            audio.playExplosion();
+            spawnExplosionParticles(hitEnemy.mesh.position, 0xff5400, 18);
+            scene.remove(hitEnemy.mesh);
+            hitEnemy.chantEl.remove();
+            keisEnemies = keisEnemies.filter(e => e !== hitEnemy);
+            updateHUD();
+            checkPhaseProgression();
+        }
+    }
+
+    // Once the Keis are defeated, Joe becomes the final shootable boss.
+    if (currentState === GameState.JOE_BOSS && joeBossHP > 0) {
+        const joePos = crew.joe.mesh.position.clone().add(new THREE.Vector3(0, 1.1, 0));
+        const toJoe = joePos.clone().sub(camera.position);
+        const projJoe = toJoe.dot(dir);
+        const perpJoe = toJoe.sub(dir.clone().multiplyScalar(projJoe)).length();
+        if (projJoe > 0 && projJoe < 65 && perpJoe < 1.45) {
+            joeBossHP = Math.max(0, joeBossHP - 20);
+            document.getElementById('joe-boss-fill').style.width = `${joeBossHP}%`;
+            spawnExplosionParticles(joePos, 0xef4444, 10);
+            if (joeBossHP <= 0) {
+                document.getElementById('joe-boss-bar').classList.add('hidden');
+                startEndingCutscene();
+            }
+        }
+    }
+
+    if (player.ammo === 0) {
+        setTimeout(() => {
+            if (player.ammo === 0 && !player.reloading) startReload();
+        }, 250);
+    }
+}
+
+function startReload() {
+    if (player.reloading || player.ammo === player.maxAmmo) return;
+    player.reloading = true;
+    player.reloadTimer = 1.15;
+    stats.reloads++;
+    audio.playReload();
+    triggerCaseOhShout('RELOADING!', 0.8);
+    updateHUD();
+}
+
+// =========================================================
+// 10. STORYLINE CUTSCENES & PHASE TRANSITIONS
+// =========================================================
+const cutsceneBox = document.getElementById('cutscene-box');
+const csSpeaker = document.getElementById('cs-speaker');
+const csCounter = document.getElementById('cs-counter');
+const csText = document.getElementById('cs-text');
+
+let activeCutsceneSteps = [];
+let cutsceneIndex = 0;
+let onCutsceneComplete = null;
+
+function startCutscene(steps, completeCallback) {
+    activeCutsceneSteps = steps;
+    cutsceneIndex = 0;
+    onCutsceneComplete = completeCallback;
+    cutsceneBox.classList.remove('hidden');
+    document.getElementById('fps-hud').classList.add('hidden');
+    document.getElementById('touch-ui').classList.remove('active');
+    if (document.pointerLockElement) document.exitPointerLock();
+    renderCutsceneStep();
+}
+
+function renderCutsceneStep() {
+    const step = activeCutsceneSteps[cutsceneIndex];
+    csSpeaker.textContent = step.speaker;
+    csCounter.textContent = `${cutsceneIndex + 1} / ${activeCutsceneSteps.length}`;
+    csText.textContent = step.text;
+    if (step.action) step.action();
+}
+
+document.getElementById('btn-cs-next').addEventListener('click', () => {
+    cutsceneIndex++;
+    if (cutsceneIndex >= activeCutsceneSteps.length) {
+        cutsceneBox.classList.add('hidden');
+        if (onCutsceneComplete) onCutsceneComplete();
+    } else {
+        renderCutsceneStep();
+    }
+});
+
+document.getElementById('btn-cs-skip').addEventListener('click', () => {
+    cutsceneBox.classList.add('hidden');
+    if (onCutsceneComplete) onCutsceneComplete();
+});
+
+// --- INTRO CUTSCENE ---
+function beginIntroCutscene() {
+    zoomWant = 0;
+    document.querySelector('.hud-top-left').style.display = '';
+    if (questProps) { questProps.group.visible = false; }
+    clearFriendlyKeis();
+    currentState = GameState.INTRO_CUTSCENE;
+    audio.stopFnafAmbience();
+    scene.background = new THREE.Color(0x2b1206);
+    scene.fog.color.setHex(0x3a1808);
+    scene.fog.density = 0.011;
+    hemiLight.intensity = 1.1;
+    sunLight.intensity = 1.4;
+    menuSecurityLight.intensity = 0;
+    menuKeisGroup.visible = false;
+
+    resetCrewPositions();
+    clearAllKeis();
+    waypointBeacon.visible = false;
+    keisCrate.visible = true;
+    keisCrate.position.set(0, 1.8, -4);
+
+    // Hide CaseOh's 3D world avatar once FPS starts, show it during cutscene
+    crew.caseoh.mesh.visible = true;
+    crew.caseoh.labelEl.style.display = 'block';
+
+    camera.position.set(0, 4.5, 16);
+    camera.lookAt(0, 2, 4);
+
+    const introSteps = [
+        {
+            speaker: 'MISSION LOG — YEAR 2011',
+            text: 'Across the canyon, the singing Keis go rigid as the crate in the shuttle bay bursts open. Their glowing eyes flash red. CaseOh, iShowSpeed, Mateo Oalgo, KreekCraft and Joe Bartolozzi are about to learn what really lurks beneath the orange storm clouds.'
+        },
+        {
+            speaker: 'SWARM OF KEIS',
+            text: 'Suddenly, the sky fills with flying metallic keys! They dive toward the crew screaming: "Keis keis keis oalgo!"',
+            action: () => {
+                audio.playKeisChant();
+                spawnKeis(-3, 7, 1);
+                spawnKeis(0, 8, 0);
+                spawnKeis(3, 7.5, 1);
+                spawnKeis(5, 6.5, 2);
+            }
+        },
+        {
+            speaker: 'ISHOWSPEED & MATEO OALGO',
+            text: '"WHAT ARE THOSE FLYING KEYS?!" — The Keis swarm strikes iShowSpeed and Mateo Oalgo first, eliminating them in a flash of sparks!',
+            action: () => {
+                audio.playExplosion();
+                spawnExplosionParticles(crew.speed.mesh.position.clone().add(new THREE.Vector3(0, 1.5, 0)), 0xef4444, 24);
+                spawnExplosionParticles(crew.mateo.mesh.position.clone().add(new THREE.Vector3(0, 1.5, 0)), 0xef4444, 24);
+                crew.speed.alive = false;
+                crew.speed.mesh.visible = false;
+                crew.speed.labelEl.style.display = 'none';
+                crew.mateo.alive = false;
+                crew.mateo.mesh.visible = false;
+                crew.mateo.labelEl.style.display = 'none';
+            }
+        },
+        {
+            speaker: 'KREEKCRAFT & JOE BARTOLOZZI',
+            text: 'KreekCraft is overwhelmed next! Meanwhile, Joe Bartolozzi bolts away into the spaceship bay alone!',
+            action: () => {
+                audio.playExplosion();
+                spawnExplosionParticles(crew.kreek.mesh.position.clone().add(new THREE.Vector3(0, 1.5, 0)), 0xef4444, 24);
+                crew.kreek.alive = false;
+                crew.kreek.mesh.visible = false;
+                crew.kreek.labelEl.style.display = 'none';
+                // Move Joe Bart inside spaceship
+                crew.joe.mesh.position.set(0, 0.5, -33);
+            }
+        },
+        {
+            speaker: 'CASEOH',
+            text: 'Surrounded by the chanting Keis keys, CaseOh pulls out his heavy shotgun and roars: "I GOT A GUN!"',
+            action: () => {
+                triggerCaseOhShout('I GOT A GUN!', 0.72);
+            }
+        }
+    ];
+
+    startCutscene(introSteps, startAct1FPS);
+}
+
+// --- ACT 1: SURFACE 3D FPS COMBAT ---
+function startAct1FPS() {
+    saveCheckpoint('act1');
+    currentState = GameState.ACT1_SURFACE;
+    document.getElementById('joe-boss-bar').classList.add('hidden');
+
+    // Apply the intro's final crew state even if the player skipped its dialogue.
+    ['speed', 'mateo', 'kreek'].forEach(key => {
+        crew[key].alive = false;
+        crew[key].mesh.visible = false;
+        crew[key].labelEl.style.display = 'none';
+    });
+    crew.joe.mesh.visible = true;
+    crew.joe.mesh.position.set(0, 0.5, -33);
+    crew.joe.labelEl.style.display = 'none';
+    crew.caseoh.mesh.visible = false;
+    crew.caseoh.labelEl.style.display = 'none';
+
+    player.pos.set(0, 2.3, 12);
+    player.vel.set(0, 0, 0);
+    player.yaw = 0;
+    player.pitch = 0;
+    player.hp = 100;
+    player.ammo = 8;
+    player.reloading = false;
+
+    clearAllKeis();
+    lastShakeHp = 100;
+    // Spawn Wave 1 of Keis around the crater
+    const spawnCoords = [
+        [-12, 4, -4], [12, 4.5, -5], [-16, 5, 8], [15, 4, 9],
+        [0, 6, -12], [-8, 5, -10], [9, 5.5, -9], [0, 4.5, 22]
+    ];
+    spawnCoords.forEach(([x, y, z]) => spawnKeis(x, y, z, false));
+
+    document.getElementById('fps-hud').classList.remove('hidden');
+    document.getElementById('touch-ui').classList.add('active');
+    document.getElementById('objective-banner').textContent = 'ACT 1: DESTROY ALL KEIS ON JUPITER!';
+    updateHUD();
+    triggerCaseOhShout('I GOT A GUN!', 0.72);
+    audio.playKeisChant();
+    requestPointerLockSafe();
+}
+
+function checkPhaseProgression() {
+    if (currentState === GameState.ACT1_SURFACE && keisEnemies.length === 0) {
+        currentState = GameState.RETURN_TO_SHIP;
+        waypointBeacon.visible = true;
+        document.getElementById('objective-banner').textContent = 'ALL KEIS DEAD! RETURN TO THE SPACESHIP!';
+        triggerCaseOhShout('HEADING BACK TO THE SHIP!', 0.78);
+    } else if (currentState === GameState.ACT2_SHIP_AMBUSH && keisEnemies.length === 0) {
+        currentState = GameState.JOE_BOSS;
+        saveCheckpoint('boss');
+        joeBossHP = 100;
+        document.getElementById('joe-boss-fill').style.width = '100%';
+        document.getElementById('joe-boss-bar').classList.remove('hidden');
+        document.getElementById('objective-banner').textContent = 'JOE BART IS EXPOSED! SHOOT HIM!';
+        triggerCaseOhShout('JOE! YOU ARE DONE!', 0.72);
+    }
+}
+
+// --- ACT 2: BETRAYAL CUTSCENE IN SPACESHIP ---
+function startBetrayalCutscene() {
+    currentState = GameState.BETRAYAL_CUTSCENE;
+    waypointBeacon.visible = false;
+
+    crew.caseoh.mesh.visible = true;
+    crew.caseoh.mesh.position.set(0, 0.5, -21);
+    crew.caseoh.mesh.rotation.y = Math.PI;
+    crew.caseoh.labelEl.style.display = 'block';
+
+    crew.joe.mesh.visible = true;
+    crew.joe.mesh.position.set(0, 0.5, -33);
+    crew.joe.mesh.rotation.y = 0;
+    crew.joe.labelEl.textContent = 'Joe Bart';
+    crew.joe.labelEl.style.color = '#ef4444';
+    crew.joe.labelEl.style.display = 'block';
+
+    camera.position.set(5.5, 4.2, -26);
+    camera.lookAt(0, 2.2, -31);
+
+    const betrayalSteps = [
+        {
+            speaker: 'CASEOH',
+            text: '"Joe! Thank goodness you made it back to the ship! The Keis wiped out Speed, Mateo, and Kreek..."'
+        },
+        {
+            speaker: 'JOE BARTOLOZZI',
+            text: '"You shouldn\'t have survived, CaseOh! Let\'s see how you handle a whole crate of Keis!"',
+            action: () => {
+                audio.playExplosion();
+                spawnExplosionParticles(new THREE.Vector3(0, 2, -32), 0xef4444, 25);
+                keisCrate.visible = false;
+                audio.playKeisChant();
+            }
+        },
+        {
+            speaker: 'AMBUSH!',
+            text: 'Joe Bartolozzi smashes open the cargo crate, unleashing a trapped swarm of Keis directly onto CaseOh inside the ship!'
+        }
+    ];
+
+    startCutscene(betrayalSteps, startAct2ShipAmbush);
+}
+
+function startAct2ShipAmbush() {
+    saveCheckpoint('ship');
+    currentState = GameState.ACT2_SHIP_AMBUSH;
+    crew.joe.labelEl.textContent = 'Joe Bart';
+    crew.joe.labelEl.style.color = '#ef4444';
+    crew.joe.labelEl.style.display = 'block';
+    crew.joe.mesh.visible = true;
+    crew.joe.mesh.position.set(0, 0.5, -34.2);
+    joeBossHP = 100;
+    document.getElementById('joe-boss-fill').style.width = '100%';
+    document.getElementById('joe-boss-bar').classList.add('hidden');
+    crew.caseoh.mesh.visible = false;
+    crew.caseoh.labelEl.style.display = 'none';
+
+    player.pos.set(0, 2.3, -21);
+    player.yaw = 0;
+    player.pitch = 0;
+    player.ammo = 8;
+    player.reloading = false;
+
+    // Spawn Ambush Keis inside the spaceship bay
+    const ambushSpots = [
+        [-5, 3.5, -32], [5, 3.5, -32], [-3, 4.5, -35],
+        [3, 4.5, -35], [0, 4, -34], [-6, 3, -28], [6, 3, -28]
+    ];
+    ambushSpots.forEach(([x, y, z]) => spawnKeis(x, y, z, true));
+
+    document.getElementById('fps-hud').classList.remove('hidden');
+    document.getElementById('touch-ui').classList.add('active');
+    document.getElementById('objective-banner').textContent = 'SURVIVE JOE BART\'S KEIS AMBUSH!';
+    updateHUD();
+    triggerCaseOhShout('I GOT A GUN!', 0.72);
+    requestPointerLockSafe();
+}
+
+// --- BAD ENDING: CASEOH FALLS, JOE REVEALS HIS BETRAYAL ---
+function startBadEnding() {
+    if (badEndingStarted) return;
+    badEndingStarted = true;
+    currentState = GameState.BAD_ENDING;
+    if (document.pointerLockElement) document.exitPointerLock();
+    document.getElementById('fps-hud').classList.add('hidden');
+    document.getElementById('touch-ui').classList.remove('active');
+    document.getElementById('joe-boss-bar').classList.add('hidden');
+    document.getElementById('cutscene-box').classList.add('hidden');
+
+    // The surviving Keis swarm over CaseOh; Joe steps beside him to deliver the whisper.
+    crew.caseoh.mesh.visible = true;
+    crew.caseoh.mesh.position.set(0, 0.12, -30.4);
+    crew.caseoh.mesh.rotation.set(0, Math.PI, Math.PI / 2);
+    crew.caseoh.labelEl.style.display = 'none';
+    crew.joe.mesh.visible = true;
+    crew.joe.mesh.position.set(1.15, 0.5, -31.4);
+    crew.joe.mesh.rotation.y = -Math.PI / 2;
+    crew.joe.labelEl.style.display = 'none';
+    keisEnemies.forEach((k, i) => {
+        const a = i / Math.max(1, keisEnemies.length) * Math.PI * 2;
+        k.mesh.position.set(Math.cos(a) * 1.8, 1.2, -30.4 + Math.sin(a) * 1.8);
+    });
+    camera.position.set(3.4, 2.0, -28.8);
+    camera.lookAt(0.5, 1.0, -30.8);
+    audio.playExplosion();
+    audio.speak('You thought I was one of yall. We were enemies till the end.', 0.55, 0.82);
+
+    const endingScreen = document.getElementById('ending-screen');
+    const endingCard = document.getElementById('ending-card');
+    endingScreen.classList.add('hidden');
+    endingCard.classList.remove('show');
+    document.querySelector('.end-title').innerHTML = 'BAD ENDING';
+    document.querySelector('.end-summary').innerHTML = 'The Keis swarm CaseOh. Joe steps beside him and whispers:<br><em>"You thought I was one of yall. We were enemies till the end."</em><br>The screen goes black. A horrible tearing sound echoes through the ship.';
+    // A brief pause lets Joe's whisper land before the screen goes fully black.
+    setTimeout(() => {
+        endingScreen.style.background = '#000';
+        endingScreen.style.backgroundImage = 'none';
+        endingScreen.classList.remove('hidden');
+        endingCard.classList.add('show');
+        document.getElementById('btn-continue').classList.remove('hidden');
+        // Harsh tearing-like sound built from static and distorted impact bursts.
+        audio.playStaticBurst(0.9);
+        audio.playExplosion();
+        setTimeout(() => audio.playStaticBurst(0.7), 260);
+        setTimeout(() => audio.playExplosion(), 520);
+    }, 3200);
+}
+
+// --- GOOD ENDING: CASEOH DEFEATS JOE AND AIMS THE GUN AT HIS HEAD ---
+function startEndingCutscene() {
+    currentState = GameState.ENDING_CUTSCENE;
+    document.getElementById('joe-boss-bar').classList.add('hidden');
+    if (document.pointerLockElement) document.exitPointerLock();
+    document.getElementById('fps-hud').classList.add('hidden');
+    document.getElementById('touch-ui').classList.remove('active');
+
+    crew.caseoh.mesh.visible = true;
+    crew.caseoh.mesh.position.set(0, 0.5, -31.2);
+    crew.caseoh.mesh.rotation.y = Math.PI;
+    crew.caseoh.labelEl.style.display = 'block';
+
+    // Add 3D gun in CaseOh's hand pointed at Joe Bart's head
+    const executionGun = new THREE.Mesh(
+        new THREE.BoxGeometry(0.22, 0.22, 1.3),
+        new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.9 })
+    );
+    executionGun.position.set(0.45, 2.55, 0.72);
+    crew.caseoh.mesh.add(executionGun);
+
+    crew.joe.mesh.position.set(0, 0.5, -34.2);
+    crew.joe.mesh.rotation.y = 0;
+
+    // Dramatic close-up side angle on CaseOh aiming at Joe Bartolozzi's head
+    camera.position.set(3.2, 2.8, -32.7);
+    camera.lookAt(0, 2.4, -33.2);
+
+    const endSteps = [
+        {
+            speaker: 'GOOD ENDING',
+            text: 'The last Keis falls. CaseOh corners Joe Bartolozzi against the spaceship bulkhead.'
+        },
+        {
+            speaker: 'FINAL STANDOFF',
+            text: 'CaseOh raises his shotgun and presses the barrel directly against Joe Bart\'s head. Joe finally realizes he has lost.'
+        }
+    ];
+
+    startCutscene(endSteps, triggerBlackoutEnding);
+}
+
+function triggerBlackoutEnding() {
+    currentState = GameState.BLACKOUT;
+    clearSave();
+    const endingScreen = document.getElementById('ending-screen');
+    const endingCard = document.getElementById('ending-card');
+
+    // This is the GOOD ending: CaseOh wins the final fight and confronts Joe.
+    document.querySelector('.end-title').innerHTML = 'GOOD ENDING';
+    document.querySelector('.end-summary').innerHTML = "CaseOh defeats the Keis and brings Joe Bartolozzi to his knees, holding the shotgun to Joe's head.<br>The screen fades to black as a final gunshot echoes across Jupiter.";
+
+    // Cut immediately to pitch-black screen
+    endingScreen.style.background = '#000';
+    endingScreen.style.backgroundImage = 'none';
+    endingScreen.classList.remove('hidden');
+    endingCard.classList.remove('show');
+
+    // Play loud echoing gunshot in the dark
+    setTimeout(() => {
+        audio.playGunshot(true);
+    }, 220);
+
+    // Reveal GOOD ENDING title card & stats after the gunshot echoes
+    setTimeout(() => {
+        document.getElementById('stat-kills').textContent = stats.kills;
+        document.getElementById('stat-shots').textContent = stats.shots;
+        document.getElementById('stat-reloads').textContent = stats.reloads;
+        endingCard.classList.add('show');
+    }, 1750);
+}
+
+// =========================================================
+// 11. INPUT & POINTER LOCK CONTROLS
+// =========================================================
+function requestPointerLockSafe() {
+    try {
+        if (renderer.domElement.requestPointerLock) {
+            renderer.domElement.requestPointerLock();
+        }
+    } catch (e) {
+        // Fallback drag-to-aim works seamlessly if sandboxed iframe blocks pointer lock
+    }
+}
+
+document.addEventListener('pointerlockchange', () => {
+    isPointerLocked = document.pointerLockElement === renderer.domElement;
+    document.getElementById('pointer-hint').style.display = isPointerLocked ? 'none' : 'block';
+});
+
+renderer.domElement.addEventListener('mousedown', (e) => {
+    if (
+        currentState === GameState.QUEST ||
+        currentState === GameState.ACT1_SURFACE ||
+        currentState === GameState.RETURN_TO_SHIP ||
+        currentState === GameState.ACT2_SHIP_AMBUSH ||
+        currentState === GameState.JOE_BOSS
+    ) {
+        if (!isPointerLocked) {
+            requestPointerLockSafe();
+            isDraggingLook = true;
+            prevMouse = { x: e.clientX, y: e.clientY };
+        }
+        if (e.button === 0) {
+            fireWeapon();
+        }
+    }
+});
+
+window.addEventListener('mouseup', () => {
+    isDraggingLook = false;
+});
+
+window.addEventListener('mousemove', (e) => {
+    if (
+        currentState !== GameState.QUEST &&
+        currentState !== GameState.ACT1_SURFACE &&
+        currentState !== GameState.RETURN_TO_SHIP &&
+        currentState !== GameState.ACT2_SHIP_AMBUSH &&
+        currentState !== GameState.JOE_BOSS
+    ) return;
+
+    const sensitivity = 0.0024;
+    if (isPointerLocked) {
+        player.yaw -= e.movementX * sensitivity;
+        player.pitch -= e.movementY * sensitivity;
+    } else if (isDraggingLook) {
+        player.yaw -= (e.clientX - prevMouse.x) * sensitivity * 1.4;
+        player.pitch -= (e.clientY - prevMouse.y) * sensitivity * 1.4;
+        prevMouse = { x: e.clientX, y: e.clientY };
+    }
+    player.pitch = Math.max(-Math.PI / 2.2, Math.min(Math.PI / 2.2, player.pitch));
+});
+
+window.addEventListener('keydown', (e) => {
+    keysPressed[e.code] = true;
+    if (e.code === 'KeyR') {
+        startReload();
+    }
+    if (e.code === 'Space' && player.canJump) {
+        player.vel.y = 8.5;
+        player.canJump = false;
+    }
+});
+
+window.addEventListener('keyup', (e) => {
+    keysPressed[e.code] = false;
+});
+
+// Mobile Touch Bindings
+document.querySelectorAll('.t-btn').forEach(btn => {
+    const code = btn.dataset.key;
+    btn.addEventListener('touchstart', (e) => { e.preventDefault(); keysPressed[code] = true; });
+    btn.addEventListener('touchend', (e) => { e.preventDefault(); keysPressed[code] = false; });
+});
+document.getElementById('btn-touch-fire').addEventListener('touchstart', (e) => { e.preventDefault(); fireWeapon(); });
+document.getElementById('btn-touch-reload').addEventListener('touchstart', (e) => { e.preventDefault(); startReload(); });
+
+
+
+
+// =========================================================
+// CAMPAIGN: QUESTS BEFORE THE INCIDENT + SAVE CHECKPOINTS
+// =========================================================
+const CP_NAMES = { quests: 'CH.1 ARRIVAL', contact: 'CH.2 FIRST CONTACT', prep: 'CH.3 PREPARATION', act1: 'CH.4 THE INCIDENT', ship: 'CH.5 SHUTTLE BAY', boss: 'CH.6 JOE BART' };
+let checkpoint = null;
+try { checkpoint = localStorage.getItem('jupiterSave'); } catch (e) {}
+if (!CP_NAMES[checkpoint]) checkpoint = null;
+
+const toastEl = document.createElement('div');
+toastEl.style.cssText = 'position:fixed;top:64px;left:50%;transform:translateX(-50%);z-index:45;pointer-events:none;opacity:0;transition:opacity .4s;font:11px "Press Start 2P",monospace;color:#fde68a;background:rgba(0,0,0,.78);border:2px solid #fbbf24;padding:10px 14px;text-shadow:0 0 8px #000;white-space:nowrap';
+document.body.appendChild(toastEl);
+let toastTimer = null;
+function showToast(t) {
+    toastEl.textContent = t; toastEl.style.opacity = '1';
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => { toastEl.style.opacity = '0'; }, 2800);
+}
+function refreshContinueButtons() {
+    const b = document.getElementById('btn-continue-menu');
+    b.classList.toggle('hidden', !checkpoint);
+    if (checkpoint) b.innerHTML = '<span class="chevron">&gt;&gt;</span>CONTINUE (' + CP_NAMES[checkpoint] + ')';
+    document.getElementById('btn-continue').textContent = checkpoint ? 'CONTINUE: ' + CP_NAMES[checkpoint] : 'CONTINUE FROM SAVE';
+}
+function saveCheckpoint(name) {
+    checkpoint = name;
+    try { localStorage.setItem('jupiterSave', name); } catch (e) {}
+    showToast('SAVE POINT // ' + CP_NAMES[name]);
+    refreshContinueButtons();
+}
+function clearSave() {
+    checkpoint = null;
+    try { localStorage.removeItem('jupiterSave'); } catch (e) {}
+    refreshContinueButtons();
+}
+function applyDread(d) {
+    scene.background = new THREE.Color(0x2b1206).lerp(new THREE.Color(0x120410), d);
+    scene.fog.color.copy(new THREE.Color(0x3a1808).lerp(new THREE.Color(0x1a0818), d));
+    scene.fog.density = 0.011 + 0.007 * d;
+    hemiLight.intensity = 1.1 - 0.4 * d;
+    sunLight.intensity = 1.4 - 0.5 * d;
+}
+function resetEndingUI() {
+    const es = document.getElementById('ending-screen');
+    es.classList.add('hidden'); es.style.background = ''; es.style.backgroundImage = '';
+    document.getElementById('ending-card').classList.remove('show');
+    document.getElementById('btn-continue').classList.add('hidden');
+    document.querySelector('.end-title').innerHTML = '2011 JUPITER INCIDENT: CASEOH<br>— THE END —';
+    document.querySelector('.end-summary').innerHTML = `After surviving Joe Bartolozzi's crate of Keis inside the spaceship bay, CaseOh pressed the barrel to Joe Bart's head.<br>The screen went pitch black... and a single deafening gunshot echoed across Jupiter.`;
+}
+
+// ---- Chapter 1 props: crystals, comms antenna, objective beam ----
+let questProps = null, quest = null;
+function buildQuestProps() {
+    if (questProps) return;
+    const group = new THREE.Group();
+    const cMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 1.2, roughness: 0.2 });
+    const crystals = [[-12, -4], [14, 10], [-6, 18]].map(([x, z]) => {
+        const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.8, 0), cMat);
+        m.scale.set(1, 1.8, 1); m.position.set(x, 1.6, z); group.add(m);
+        return { mesh: m, got: false };
+    });
+    const grey = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.6, roughness: 0.4 });
+    const ant = new THREE.Group();
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.22, 7, 8), grey); pole.position.y = 3.5;
+    const dish = new THREE.Mesh(new THREE.SphereGeometry(1.4, 14, 8, 0, Math.PI * 2, 0, 1.2), grey);
+    dish.position.y = 6.9; dish.rotation.x = Math.PI * 0.8;
+    const light = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 8), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+    light.position.y = 7.2;
+    ant.add(pole, dish, light); ant.position.set(-18, 0, -8); group.add(ant);
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 14, 16, 1, true),
+        new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.3, side: THREE.DoubleSide }));
+    group.add(beam);
+    const rings = [[22, 22], [36, -8], [-20, -28], [-36, 6], [-12, 32]].map(([x, z]) => {
+        const m = new THREE.Mesh(new THREE.TorusGeometry(2.4, 0.25, 8, 28), new THREE.MeshBasicMaterial({ color: 0xfbbf24 }));
+        m.position.set(x, 2.6, z); m.visible = false; group.add(m); return m;
+    });
+    scene.add(group);
+    questProps = { group, crystals, ant, light, beam, rings, drones: [] };
+}
+
+function startQuests(startStep = 0) {
+    audio.init(); audio.stopFnafAmbience();
+    resetEndingUI();
+    stats = { kills: 0, shots: 0, reloads: 0 };
+    badEndingStarted = false; joeBossHP = 100;
+    document.getElementById('title-screen').classList.add('hidden');
+    menuSecurityLight.intensity = 0; menuKeisGroup.visible = false; waypointBeacon.visible = false;
+    applyDread(startStep / 12);
+    clearAllKeis(); clearFriendlyKeis(); resetCrewPositions();
+    buildQuestProps();
+    questProps.group.visible = true;
+    questProps.crystals.forEach(c => { c.got = startStep > 0; c.mesh.visible = startStep === 0; });
+    questProps.rings.forEach(r => { r.visible = false; });
+    questProps.drones.forEach(d => questProps.group.remove(d.mesh)); questProps.drones.length = 0;
+    zoomWant = 0;
+    crew.caseoh.mesh.visible = false; crew.caseoh.labelEl.style.display = 'none';
+    crew.joe.mesh.rotation.y = 0;
+    keisCrate.visible = true; keisCrate.position.set(0, 1.8, -4); keisCrate.rotation.set(0, 0, 0);
+
+    player.pos.set(0, 2.3, 16); player.vel.set(0, 0, 0);
+    player.yaw = 0; player.pitch = 0; player.hp = 100;
+    quest = { step: startStep, got: startStep > 0 ? 3 : 0, talked: startStep > 1 ? { speed: 1, mateo: 1, kreek: 1 } : {}, repair: startStep > 2 ? 3 : 0, spark: 0, msg: '', msgT: 0, rattle: 0, fired: false, dash: { idx: 0, t: 0 }, watch: 0, round: 1, meeting: false };
+    currentState = GameState.QUEST;
+    document.getElementById('joe-boss-bar').classList.add('hidden');
+    document.getElementById('fps-hud').classList.remove('hidden');
+    document.querySelector('.hud-top-left').style.display = 'none';
+    document.getElementById('touch-ui').classList.add('active');
+    if (startStep === 0) saveCheckpoint('quests'); else enterStep(startStep);
+    requestPointerLockSafe();
+}
+
+// ---- Far-away Keis (we only observe them; they sit across the canyon) ----
+const friendlyKeis = [];
+const KEIS_SAYS = ['keis!', 'keis keis \u2665', 'oalgo?', 'keis keis oalgo!', '\u266a keis \u266a'];
+const LOOKOUT = new THREE.Vector3(28, 0, -24), KEIS_FAR = new THREE.Vector3(74, 9, -66), BRIEF = new THREE.Vector3(1, 0, 9);
+function spawnFriendlyKeis(x, y, z) {
+    const mesh = createKeisMesh(); mesh.position.set(x, y, z); scene.add(mesh);
+    const el = document.createElement('div');
+    el.className = 'keis-chant-bubble'; el.textContent = 'keis?'; el.style.visibility = 'hidden';
+    labelsContainer.appendChild(el);
+    const k = { mesh, el, home: new THREE.Vector3(x, y, z), ph: Math.random() * 6.28, say: Math.random() * 2, orb: 5 };
+    friendlyKeis.push(k); return k;
+}
+function spawnFarKeis() {
+    [[0, 0, 0], [7, 2, 3], [-6, 1, -4], [3, -2, 8], [-3, 3, 6]].forEach(([dx, dy, dz]) => {
+        const k = spawnFriendlyKeis(KEIS_FAR.x + dx, KEIS_FAR.y + dy, KEIS_FAR.z + dz);
+        k.mesh.scale.setScalar(2.4);
+        const halo = new THREE.Mesh(new THREE.SphereGeometry(1.5, 12, 10),
+            new THREE.MeshBasicMaterial({ color: 0xfde68a, transparent: true, opacity: 0.25, fog: false }));
+        k.mesh.add(halo);
+    });
+}
+function clearFriendlyKeis() {
+    friendlyKeis.forEach(k => { scene.remove(k.mesh); k.el.remove(); });
+    friendlyKeis.length = 0;
+}
+function updateFriendlyKeis(dt, t) {
+    const show = quest && quest.step === 5 && zoomWant > 0;
+    friendlyKeis.forEach((k, i) => {
+        k.ph += dt * 2;
+        const a = t * 0.4 + i * 2;
+        const tgt = new THREE.Vector3(k.home.x + Math.cos(a) * k.orb, k.home.y + Math.sin(k.ph) * 0.8, k.home.z + Math.sin(a) * k.orb);
+        const d = tgt.sub(k.mesh.position), len = d.length();
+        if (len > 0.05) k.mesh.position.addScaledVector(d.normalize(), Math.min(len, 3 * dt));
+        k.mesh.rotation.y += dt * 1.6; k.mesh.rotation.z = Math.sin(k.ph) * 0.2;
+        k.say -= dt;
+        if (k.say <= 0 && !k.scared) { k.say = 2.5 + Math.random() * 2.5; k.el.textContent = KEIS_SAYS[(Math.random() * KEIS_SAYS.length) | 0]; }
+        projectToScreen(k.mesh.position.clone().add(new THREE.Vector3(0, 3.2, 0)), k.el);
+        k.el.style.visibility = show ? 'visible' : 'hidden';
+    });
+}
+function arrowTo(x, z) {
+    const pp = player.pos, yw = player.yaw, dx = x - pp.x, dz = z - pp.z;
+    const a = Math.atan2(Math.cos(yw) * dx - Math.sin(yw) * dz, -Math.sin(yw) * dx - Math.cos(yw) * dz);
+    return Math.abs(a) < 0.4 ? '\u25b2' : Math.abs(a) > 2.4 ? '\u25bc' : (a > 0 ? '\u25b6' : '\u25c0');
+}
+
+// ---- Shotgun calibration drones ----
+function spawnDrones(round) {
+    const P = questProps;
+    P.drones.forEach(d => P.group.remove(d.mesh)); P.drones.length = 0;
+    const n = round === 1 ? 5 : 6;
+    for (let i = 0; i < n; i++) {
+        const m = new THREE.Mesh(new THREE.SphereGeometry(0.75, 12, 10),
+            new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0x7f1d1d, emissiveIntensity: 0.8 }));
+        m.add(new THREE.Mesh(new THREE.TorusGeometry(0.85, 0.1, 6, 16), new THREE.MeshBasicMaterial({ color: 0xffffff })));
+        P.group.add(m);
+        P.drones.push({ mesh: m, a: i / n * 6.28, r: 9 + (i % 3) * 4, w: (round === 1 ? 0.45 : 0.95) * (i % 2 ? 1 : -1), y: 3.5 + (i % 3) * 1.6, ph: i });
+    }
+}
+function questShoot(dir) {
+    const P = questProps; let hit = null, best = 70;
+    for (const d of P.drones) {
+        const to = d.mesh.position.clone().sub(camera.position), proj = to.dot(dir);
+        if (proj > 0 && proj < best && to.sub(dir.clone().multiplyScalar(proj)).length() < 1.3) { best = proj; hit = d; }
+    }
+    if (!hit) return;
+    P.group.remove(hit.mesh); P.drones.splice(P.drones.indexOf(hit), 1);
+    spawnExplosionParticles(hit.mesh.position, 0xef4444, 14); flashHitMarker(true); audio.playExplosion();
+}
+
+// ---- Crew meeting with a choice ----
+const choiceEl = document.createElement('div');
+choiceEl.style.cssText = 'position:fixed;left:50%;bottom:8%;transform:translateX(-50%);z-index:46;display:none;flex-direction:column;gap:8px;width:min(580px,92vw);background:rgba(8,6,14,.94);border:3px solid #ff6b35;padding:16px;font-family:"Press Start 2P",monospace;color:#f8fafc';
+document.body.appendChild(choiceEl);
+function showChoice(title, options, cb) {
+    choiceEl.innerHTML = '';
+    const h = document.createElement('div'); h.textContent = title; h.style.cssText = 'font-size:12px;color:#fbbf24;margin-bottom:6px'; choiceEl.appendChild(h);
+    options.forEach((o, i) => {
+        const b = document.createElement('button'); b.textContent = o;
+        b.style.cssText = 'font:inherit;font-size:11px;text-align:left;padding:10px;background:#111827;color:#e2e8f0;border:2px solid #475569;cursor:pointer;line-height:1.6';
+        b.onclick = () => { choiceEl.style.display = 'none'; cb(i); };
+        choiceEl.appendChild(b);
+    });
+    choiceEl.style.display = 'flex';
+}
+const MEETING = [
+    { speaker: 'CASEOH', text: 'Okay crew, gather round. The scanner found something ALIVE, and I just watched it float across the canyon. Glowing. Singing. Keys.' },
+    { speaker: 'iSHOWSPEED', text: 'BRO. ALIVE?! We have to go say hi! I\'m making a video! SIUUUU!' },
+    { speaker: 'MATEO OALGO', text: 'My translator keeps picking up "keis keis oalgo" from them. Honestly? It sounds friendly.' },
+    { speaker: 'KREEKCRAFT', text: 'Friendly or not, they\'re floating metal keys. Nobody is saying that\'s normal. Also the rocks are STILL humming.' },
+    { speaker: 'JOE BARTOLOZZI', text: 'Let\'s not go near them. Actually, let\'s just stay by the ship. Far from them. Far from the crate. I mean far from everything.' }
+];
+const MEETING_REACTIONS = [
+    [{ speaker: 'CASEOH', text: 'We wave from a distance. Speed, you can wave. Nobody walks over there.' },
+     { speaker: 'iSHOWSPEED', text: '*waves with both arms* HELLOOO! ...BRO, ONE OF THEM DID A LITTLE SPIN!' }],
+    [{ speaker: 'CASEOH', text: 'We keep our distance and observe. Nobody goes near them until we know more.' },
+     { speaker: 'KREEKCRAFT', text: 'Finally, someone using science. I\'ll log everything.' }],
+    [{ speaker: 'CASEOH', text: 'Joe. Why are you sweating? What\'s in the crate?' },
+     { speaker: 'JOE BARTOLOZZI', text: 'Nothing! Absolutely nothing. Do not look in the crate. What crate?' }]
+];
+const MEETING_END = [
+    { speaker: 'JOE BARTOLOZZI', text: 'Take this shotgun, CaseOh. Calibrate it behind the ship. Just... in case.' },
+    { speaker: 'CASEOH', text: '...Why does a peaceful expedition even have a shotgun?' }
+];
+function runMeeting() {
+    zoomWant = 0; quest.meeting = true;
+    currentState = GameState.INTRO_CUTSCENE;
+    crew.joe.mesh.position.set(6.5, 0, 3.5);
+    camera.position.set(1, 3.2, 14); camera.lookAt(1, 2.2, 5);
+    startCutscene(MEETING, () => showChoice('WHAT DOES CASEOH DO?',
+        ['Wave hello from a distance', 'Keep our distance and observe', 'Ask Joe what he is hiding'],
+        i => startCutscene(MEETING_REACTIONS[i].concat(MEETING_END), resumeQuests)));
+}
+function resumeQuests() {
+    currentState = GameState.QUEST; quest.meeting = false;
+    document.getElementById('fps-hud').classList.remove('hidden');
+    document.getElementById('touch-ui').classList.add('active');
+    questAdvance();
+    requestPointerLockSafe();
+}
+
+// ---- Quest flow helpers ----
+function questSay(txt, ms, line, pitch) { quest.msg = txt; quest.msgT = ms; if (line) audio.speak(line, pitch || 1, 1.05); }
+function questAdvance() {
+    const q = quest; q.step++; zoomWant = 0;
+    applyDread(q.step === 8 ? 0.8 : q.step / 14);
+    showToast('QUEST COMPLETE');
+    enterStep(q.step);
+}
+function enterStep(n) {
+    if (n === 4) { saveCheckpoint('contact'); questSay('CaseOh: "The scanner is picking up something ALIVE out here..."', 4.5); }
+    if (n === 5 && !friendlyKeis.length) spawnFarKeis();
+    if (n === 7) {
+        if (!friendlyKeis.length) spawnFarKeis();
+        saveCheckpoint('prep');
+        document.querySelector('.hud-top-left').style.display = '';
+        player.ammo = player.maxAmmo; player.reloading = false; updateHUD();
+        spawnDrones(1);
+    }
+    if (n === 8) { crew.joe.mesh.position.set(3, 0.5, -30); crew.joe.mesh.rotation.y = -0.6; }
+}
+
+function questTick(dt, t) {
+    const q = quest, P = questProps, pp = player.pos;
+    if (!q) return;
+    updateFriendlyKeis(dt, t);
+    const dist = (v) => Math.hypot(pp.x - v.x, pp.z - v.z);
+    P.crystals.forEach((c, i) => { if (!c.got) { c.mesh.rotation.y += dt * 1.5; c.mesh.position.y = 1.6 + Math.sin(t * 2 + i) * 0.25; } });
+    P.light.material.color.setHex(Math.sin(t * 6) > 0 ? 0xef4444 : 0x450a0a);
+    q.msgT -= dt;
+    let target = null, label = '';
+    const N = 9;
+
+    if (q.step === 0) {
+        label = `QUEST 1/${N}: COLLECT JUPITER SAMPLES (${q.got}/3)`;
+        let best = 1e9;
+        for (const c of P.crystals) {
+            if (c.got) continue;
+            const d = dist(c.mesh.position);
+            if (d < best) { best = d; target = c.mesh.position; }
+            if (d < 2.6) {
+                c.got = true; c.mesh.visible = false; q.got++;
+                spawnExplosionParticles(c.mesh.position, 0x38bdf8, 16);
+                triggerCaseOhShout(`SAMPLE ${q.got}/3`, 0.9);
+            }
+        }
+        if (q.got >= 3) questAdvance();
+    } else if (q.step === 1) {
+        const talks = [
+            ['speed', 'iShowSpeed', 'CASEOH! Jupiter is HUGE bro! SIUUU!', 1.35],
+            ['mateo', 'Mateo Oalgo', 'My translator keeps saying "keis"... keis keis oalgo?', 1.0],
+            ['kreek', 'KreekCraft', 'Is it just me, or are the rocks... humming?', 0.9]
+        ];
+        const left = talks.filter(x => !q.talked[x[0]]);
+        label = `QUEST 2/${N}: CHECK IN WITH THE CREW (${3 - left.length}/3)`;
+        let best = 1e9;
+        for (const [key, name, line, pitch] of left) {
+            const v = crew[key].mesh.position, d = dist(v);
+            if (d < best) { best = d; target = v; }
+            if (d < 4) { q.talked[key] = true; questSay(`${name}: "${line}"`, 4.5, line, pitch); }
+        }
+        if (Object.keys(q.talked).length >= 3) questAdvance();
+    } else if (q.step === 2) {
+        label = `QUEST 3/${N}: REPAIR THE COMMS ANTENNA (${Math.min(100, Math.round(q.repair / 3 * 100))}%)`;
+        target = P.ant.position;
+        if (dist(target) < 5) {
+            q.repair += dt; q.spark -= dt;
+            if (q.spark <= 0) { q.spark = 0.35; spawnExplosionParticles(new THREE.Vector3(-18, 6.9, -8), 0xfef08a, 6); }
+            if (q.repair >= 3) { questAdvance(); triggerCaseOhShout('COMMS ARE BACK!', 0.85); }
+        }
+    } else if (q.step === 3) {
+        // Dust storm dash: hit 5 rings in order, 15s after the first. Sprint with SHIFT.
+        const D = q.dash;
+        P.rings.forEach((r, i) => {
+            r.visible = i === D.idx || i === D.idx + 1;
+            r.material.color.setHex(i === D.idx ? 0xfbbf24 : 0x64748b);
+            r.lookAt(pp.x, r.position.y, pp.z);
+        });
+        if (D.idx >= 1) {
+            D.t += dt;
+            scene.fog.density = 0.011 + 0.02 * Math.min(1, D.t / 15);
+            if (D.t > 15) { D.idx = 0; D.t = 0; applyDread(3 / 14); questSay('TOO SLOW! The dust storm caught you. Try again!', 3.5); showToast('DASH FAILED'); }
+        }
+        const ring = P.rings[D.idx];
+        target = ring.position;
+        label = `QUEST 4/${N}: DUST STORM DASH! HOLD SHIFT TO SPRINT. RING ${D.idx + 1}/5` + (D.idx >= 1 ? `  TIME ${Math.max(0, 15 - D.t).toFixed(1)}s` : '');
+        if (dist(ring.position) < 3.4) {
+            D.idx++; spawnExplosionParticles(ring.position, 0xfbbf24, 12);
+            if (D.idx >= 5) { applyDread(3 / 14); P.rings.forEach(r => { r.visible = false; }); questAdvance(); triggerCaseOhShout('MADE IT!', 0.9); target = null; }
+        }
+    } else if (q.step === 4) {
+        // Life scanner: signal bar + arrow lead to the lookout ridge
+        const d = dist(LOOKOUT), n = Math.round(Math.max(0, Math.min(1, 1 - d / 60)) * 8);
+        label = `QUEST 5/${N}: SCAN FOR LIFE  ${arrowTo(LOOKOUT.x, LOOKOUT.z)}  SIGNAL ${'\u25ae'.repeat(n)}${'\u25af'.repeat(8 - n)}`;
+        if (d < 9) { triggerCaseOhShout('SOMETHING IS GLOWING OUT THERE...', 0.85); questAdvance(); }
+    } else if (q.step === 5) {
+        // Observe the far-away Keis from the ridge: aim at them, the view zooms in automatically
+        const inL = dist(LOOKOUT) < 10;
+        const cd = camera.getWorldDirection(new THREE.Vector3());
+        const aim = cd.dot(KEIS_FAR.clone().sub(camera.position).normalize());
+        zoomWant = (inL && aim > 0.96) ? 24 : 0;
+        if (!inL) { label = `QUEST 6/${N}: GO BACK TO THE LOOKOUT RIDGE`; target = LOOKOUT; }
+        else {
+            label = zoomWant ? `QUEST 6/${N}: OBSERVING THE KEIS... ${Math.min(100, Math.round(q.watch / 3 * 100))}% (KEEP THEM CENTERED)`
+                : `QUEST 6/${N}: LOOK ${arrowTo(KEIS_FAR.x, KEIS_FAR.z)} AT THE GLOWING LIGHTS ACROSS THE CANYON`;
+            q.watch = aim > 0.992 ? q.watch + dt : Math.max(0, q.watch - dt * 0.5);
+        }
+        if (q.watch >= 3) {
+            questSay('CaseOh: "They\'re just... floating. Singing. They look harmless. Let\'s get the crew."', 5, 'They look harmless.', 0.8);
+            questAdvance();
+        }
+    } else if (q.step === 6) {
+        label = `QUEST 7/${N}: RETURN TO THE CREW FOR A MEETING`;
+        target = BRIEF;
+        if (dist(BRIEF) < 4 && !q.meeting) runMeeting();
+    } else if (q.step === 7) {
+        if (P.drones.length === 0) {
+            if (q.round === 1) { q.round = 2; spawnDrones(2); showToast('ROUND 2: FASTER!'); }
+            else { questAdvance(); triggerCaseOhShout('GUN CALIBRATED!', 0.8); }
+        }
+        P.drones.forEach(d => {
+            d.a += d.w * dt;
+            d.mesh.position.set(Math.cos(d.a) * d.r, d.y + Math.sin(t * 1.5 + d.ph), 6 + Math.sin(d.a) * d.r);
+            d.mesh.rotation.y += dt * 2;
+        });
+        label = `QUEST 8/${N}: CALIBRATE THE SHOTGUN (ROUND ${q.round}/2). TARGETS LEFT: ${P.drones.length}. CLICK TO SHOOT, R TO RELOAD`;
+    } else if (q.step === 8) {
+        label = `QUEST 9/${N}: CHECK THE CRATE JOE KEEPS WARNING ABOUT`;
+        target = keisCrate.getWorldPosition(new THREE.Vector3());
+        if (q.rattle > 0) {
+            q.rattle -= dt;
+            keisCrate.position.x = (Math.random() - 0.5) * 0.35;
+            keisCrate.position.y = 1.8 + (Math.random() - 0.5) * 0.25;
+            friendlyKeis.forEach(k => { k.mesh.position.y += (Math.random() - 0.5) * 0.3; });
+            shakeTime = 0.2;
+            if (q.rattle <= 0 && !q.fired) { q.fired = true; beginIntroCutscene(); return; }
+        } else if (dist(target) < 4.5) {
+            q.rattle = 2.8;
+            questSay('Joe Bart: "CaseOh... do NOT open that crate."', 3, 'CaseOh. Do not open that crate.', 0.6);
+            friendlyKeis.forEach(k => { k.scared = true; k.el.textContent = 'keis...?!'; });
+            audio.playKeisChant();
+        }
+    }
+
+    P.beam.visible = !!target && q.rattle <= 0;
+    if (target) { P.beam.position.set(target.x, 7, target.z); P.beam.rotation.y += dt * 2; }
+    document.getElementById('objective-banner').textContent =
+        q.msgT > 0 ? q.msg : (label + (target && q.rattle <= 0 ? ` \u2014 ${Math.round(dist(target))}m` : ''));
+}
+
+function loadCheckpoint(name) {
+    if (!CP_NAMES[name]) return startQuests();
+    if (name === 'quests') return startQuests();
+    if (name === 'contact') return startQuests(4);
+    if (name === 'prep') return startQuests(7);
+    audio.init(); audio.stopFnafAmbience();
+    resetEndingUI();
+    document.getElementById('title-screen').classList.add('hidden');
+    stats = { kills: 0, shots: 0, reloads: 0 };
+    badEndingStarted = false; joeBossHP = 100;
+    scene.background = new THREE.Color(0x2b1206);
+    scene.fog.color.setHex(0x3a1808); scene.fog.density = 0.011;
+    hemiLight.intensity = 1.1; sunLight.intensity = 1.4;
+    menuSecurityLight.intensity = 0; menuKeisGroup.visible = false; waypointBeacon.visible = false;
+    if (questProps) questProps.group.visible = false;
+    clearFriendlyKeis();
+    document.querySelector('.hud-top-left').style.display = '';
+    clearAllKeis(); resetCrewPositions();
+    player.hp = 100; player.vel.set(0, 0, 0);
+    keisCrate.position.set(0, 1.8, -4); keisCrate.visible = (name === 'act1');
+    if (name === 'act1') { startAct1FPS(); return; }
+    ['speed', 'mateo', 'kreek'].forEach(k => {
+        crew[k].alive = false; crew[k].mesh.visible = false; crew[k].labelEl.style.display = 'none';
+    });
+    startAct2ShipAmbush();
+    if (name === 'boss') { clearAllKeis(); checkPhaseProgression(); }
+}
+document.getElementById('btn-continue-menu').addEventListener('click', () => loadCheckpoint(checkpoint));
+document.getElementById('btn-continue').addEventListener('click', () => loadCheckpoint(checkpoint));
+refreshContinueButtons();
+
+// UI Buttons
+document.getElementById('btn-start-game').addEventListener('click', () => {
+    audio.init();
+    triggerFnafGlitch(320);
+    setTimeout(() => {
+        document.getElementById('title-screen').classList.add('hidden');
+        stats = { kills: 0, shots: 0, reloads: 0 };
+        badEndingStarted = false;
+        joeBossHP = 100;
+        document.querySelector('.end-title').innerHTML = '2011 JUPITER INCIDENT: CASEOH<br>— THE END —';
+        document.querySelector('.end-summary').innerHTML = `After surviving Joe Bartolozzi's crate of Keis inside the spaceship bay, CaseOh pressed the barrel to Joe Bart's head.<br>The screen went pitch black... and a single deafening gunshot echoed across Jupiter.`;
+        document.getElementById('ending-screen').style.background = '';
+        document.getElementById('ending-screen').style.backgroundImage = '';
+        startQuests();
+    }, 340);
+});
+
+document.getElementById('btn-trigger-glitch').addEventListener('click', () => {
+    audio.init();
+    audio.startFnafAmbience();
+    triggerFnafGlitch(420);
+});
+
+document.getElementById('btn-replay').addEventListener('click', () => {
+    document.getElementById('ending-screen').classList.add('hidden');
+    stats = { kills: 0, shots: 0, reloads: 0 };
+    badEndingStarted = false;
+    joeBossHP = 100;
+    document.querySelector('.end-title').innerHTML = '2011 JUPITER INCIDENT: CASEOH<br>— THE END —';
+    document.querySelector('.end-summary').innerHTML = `After surviving Joe Bartolozzi's crate of Keis inside the spaceship bay, CaseOh pressed the barrel to Joe Bart's head.<br>The screen went pitch black... and a single deafening gunshot echoed across Jupiter.`;
+    document.getElementById('ending-screen').style.background = '';
+    document.getElementById('ending-screen').style.backgroundImage = '';
+    startQuests();
+});
+
+document.getElementById('btn-mute').addEventListener('click', (e) => {
+    const muted = audio.toggleMute();
+    e.target.textContent = muted ? 'SOUND: OFF' : 'SOUND: ON';
+});
+
+document.getElementById('btn-crt').addEventListener('click', (e) => {
+    const crt = document.getElementById('crt-overlay');
+    crt.classList.toggle('crt-off');
+    e.target.textContent = crt.classList.contains('crt-off') ? 'CRT: OFF' : 'CRT: ON';
+});
+
+// =========================================================
+// 11B. FNAF START SCREEN GLITCH & STATIC CONTROLLER
+// =========================================================
+const staticCanvas = document.getElementById('fnaf-static-canvas');
+const staticCtx = staticCanvas.getContext('2d');
+const glitchFlashEl = document.getElementById('fnaf-glitch-flash');
+const mainTitleEl = document.getElementById('fnaf-main-title');
+const timestampEl = document.getElementById('fnaf-timestamp');
+
+// Eerie cold security light + menacing Keis hallucinations for the FNaF menu
+const menuSecurityLight = new THREE.SpotLight(0x93c5fd, 0, 26, Math.PI * 0.32, 0.55, 1);
+menuSecurityLight.position.set(1.8, 1.4, 10.5);
+scene.add(menuSecurityLight);
+scene.add(menuSecurityLight.target);
+
+const menuKeisGroup = new THREE.Group();
+const menuKeisLeft = createKeisMesh();
+menuKeisLeft.scale.setScalar(1.35);
+menuKeisLeft.position.set(-1.3, 3.1, 7.6);
+
+const menuKeisCenter = createKeisMesh();
+menuKeisCenter.scale.setScalar(1.75);
+menuKeisCenter.position.set(0.15, 2.75, 8.2);
+
+const menuKeisRight = createKeisMesh();
+menuKeisRight.scale.setScalar(1.35);
+menuKeisRight.position.set(1.5, 3.05, 7.5);
+
+menuKeisGroup.add(menuKeisLeft, menuKeisCenter, menuKeisRight);
+menuKeisGroup.visible = false;
+scene.add(menuKeisGroup);
+
+let isMenuGlitching = false;
+let nextGlitchCountdown = 2.4;
+
+function resizeStaticCanvas() {
+    staticCanvas.width = Math.max(160, Math.floor(window.innerWidth / 4));
+    staticCanvas.height = Math.max(120, Math.floor(window.innerHeight / 4));
+}
+resizeStaticCanvas();
+
+function drawFnafStatic() {
+    const w = staticCanvas.width;
+    const h = staticCanvas.height;
+    const imgData = staticCtx.createImageData(w, h);
+    const data = imgData.data;
+    for (let i = 0; i < data.length; i += 4) {
+        const v = Math.random() * 255;
+        data[i] = v;
+        data[i + 1] = v;
+        data[i + 2] = v;
+        data[i + 3] = isMenuGlitching ? 190 : 75;
+    }
+    staticCtx.putImageData(imgData, 0, 0);
+}
+
+function triggerFnafGlitch(durationMs = 360) {
+    if (currentState !== GameState.MENU || isMenuGlitching) return;
+    isMenuGlitching = true;
+    staticCanvas.classList.add('burst');
+    glitchFlashEl.classList.add('active');
+    mainTitleEl.classList.add('glitch-text');
+    mainTitleEl.innerHTML = 'KEIS KEIS<br>KEIS OALGO<br>2011';
+
+    // Swap CaseOh for staring Keis keys in the camera feed
+    crew.caseoh.mesh.visible = false;
+    menuKeisGroup.visible = true;
+    menuSecurityLight.color.setHex(0xef4444);
+    menuSecurityLight.intensity = 5.2;
+
+    audio.playStaticBurst(durationMs / 1000);
+    if (Math.random() < 0.65) {
+        audio.speak('keis... keis... oalgo...', 0.45, 0.85);
+    }
+
+    setTimeout(() => {
+        isMenuGlitching = false;
+        staticCanvas.classList.remove('burst');
+        glitchFlashEl.classList.remove('active');
+        mainTitleEl.classList.remove('glitch-text');
+        mainTitleEl.innerHTML = '2011 JUPITER<br>INCIDENT:<br>CASEOH';
+
+        if (currentState === GameState.MENU) {
+            crew.caseoh.mesh.visible = true;
+            menuKeisGroup.visible = false;
+            menuSecurityLight.color.setHex(0x93c5fd);
+            menuSecurityLight.intensity = 3.2;
+        }
+    }, durationMs);
+}
+
+// Start ambient hum on first user interaction anywhere on the menu
+window.addEventListener('pointerdown', () => {
+    if (currentState === GameState.MENU) {
+        audio.init();
+        audio.startFnafAmbience();
+    }
+}, { once: true });
+
+// =========================================================
+// 12. MAIN 3D SIMULATION & ANIMATION LOOP
+// =========================================================
+const clock = new THREE.Clock();
+
+function projectToScreen(worldPos, el) {
+    const v = worldPos.clone().project(camera);
+    if (v.z > 1) {
+        el.style.opacity = '0';
+        return;
+    }
+    el.style.opacity = '1';
+    const x = (v.x * 0.5 + 0.5) * window.innerWidth;
+    const y = (-v.y * 0.5 + 0.5) * window.innerHeight;
+    el.style.left = `${x}px`;
+    el.style.top = `${y}px`;
+}
+
+
+// =========================================================
+// QoL: sprint, hit markers, damage shake
+// =========================================================
+const hitMarkerEl = document.createElement('div');
+hitMarkerEl.style.cssText = 'position:fixed;left:50%;top:50%;width:34px;height:34px;margin:-17px 0 0 -17px;z-index:20;pointer-events:none;opacity:0;transition:opacity .15s;font:bold 30px/34px monospace;text-align:center;color:#fff;text-shadow:0 0 8px #000';
+hitMarkerEl.textContent = '\u2715';
+document.body.appendChild(hitMarkerEl);
+let hitMarkerTimer = null;
+function flashHitMarker(kill) {
+    hitMarkerEl.style.color = kill ? '#ef4444' : '#ffffff';
+    hitMarkerEl.style.opacity = '1';
+    clearTimeout(hitMarkerTimer);
+    hitMarkerTimer = setTimeout(() => { hitMarkerEl.style.opacity = '0'; }, kill ? 220 : 110);
+}
+let shakeTime = 0;
+let lastShakeHp = 100;
+let sprintFov = 72;
+let zoomWant = 0;
+
+function updateFPSPlayer(dt) {
+    // Camera orientation
+    const euler = new THREE.Euler(player.pitch, player.yaw, 0, 'YXZ');
+    camera.quaternion.setFromEuler(euler);
+
+    // Movement vector
+    const forward = new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), player.yaw);
+    const right = new THREE.Vector3(1, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), player.yaw);
+    const move = new THREE.Vector3();
+
+    if (keysPressed['KeyW'] || keysPressed['ArrowUp']) move.add(forward);
+    if (keysPressed['KeyS'] || keysPressed['ArrowDown']) move.sub(forward);
+    if (keysPressed['KeyD'] || keysPressed['ArrowRight']) move.add(right);
+    if (keysPressed['KeyA'] || keysPressed['ArrowLeft']) move.sub(right);
+
+    if (move.lengthSq() > 0) {
+        const sprinting = (keysPressed['ShiftLeft'] || keysPressed['ShiftRight']) && !player.reloading;
+        move.normalize().multiplyScalar(player.speed * (sprinting ? 1.55 : 1));
+        player.isSprinting = sprinting;
+        player.bobTimer += dt * 11;
+    }
+
+    player.pos.x += move.x * dt;
+    player.pos.z += move.z * dt;
+
+    // Gravity & Floor Collision
+    player.vel.y -= 22 * dt;
+    player.pos.y += player.vel.y * dt;
+    const floorY = player.pos.z < -17 ? 2.6 : 2.2;
+    if (player.pos.y <= floorY) {
+        player.pos.y = floorY;
+        player.vel.y = 0;
+        player.canJump = true;
+    }
+
+    // Arena Bounds
+    if (currentState === GameState.ACT2_SHIP_AMBUSH || currentState === GameState.JOE_BOSS) {
+        // Locked inside Spaceship Bay
+        player.pos.x = Math.max(-8.2, Math.min(8.2, player.pos.x));
+        player.pos.z = Math.max(-37, Math.min(-18.5, player.pos.z));
+    } else {
+        // Jupiter Surface + Spaceship Entrance
+        player.pos.x = Math.max(-42, Math.min(42, player.pos.x));
+        player.pos.z = Math.max(-36, Math.min(42, player.pos.z));
+    }
+
+    // Solid ship hull from the OUTSIDE (side walls + back wall). Entrance stays open at z > -17.
+    if (currentState !== GameState.ACT2_SHIP_AMBUSH && currentState !== GameState.JOE_BOSS) {
+        const PR = 0.7; // player body radius
+        // [minX, maxX, minZ, maxZ] in world space (ship group sits at z = -28)
+        const hullBoxes = [
+            [-10.0, -9.0, -39.0, -17.0],  // left wall
+            [9.0, 10.0, -39.0, -17.0],    // right wall
+            [-10.0, 10.0, -39.0, -38.0]   // back wall
+        ];
+        for (const b of hullBoxes) {
+            const cx = Math.max(b[0], Math.min(player.pos.x, b[1]));
+            const cz = Math.max(b[2], Math.min(player.pos.z, b[3]));
+            let dx = player.pos.x - cx, dz = player.pos.z - cz;
+            const d2 = dx * dx + dz * dz;
+            if (d2 < PR * PR) {
+                if (d2 > 0.0001) {
+                    const d = Math.sqrt(d2);
+                    player.pos.x = cx + dx / d * PR;
+                    player.pos.z = cz + dz / d * PR;
+                } else {
+                    // Player center is inside the box: push out along the shallowest axis
+                    const pushes = [
+                        [player.pos.x - b[0] + PR, -1, 0], [b[1] - player.pos.x + PR, 1, 0],
+                        [player.pos.z - b[2] + PR, 0, -1], [b[3] - player.pos.z + PR, 0, 1]
+                    ];
+                    pushes.sort((a, c) => a[0] - c[0]);
+                    player.pos.x += pushes[0][1] * pushes[0][0];
+                    player.pos.z += pushes[0][2] * pushes[0][0];
+                }
+            }
+        }
+    }
+
+    // Solid boulders: resolve the player out of rock hit circles instead of allowing clipping.
+    if (currentState !== GameState.ACT2_SHIP_AMBUSH && currentState !== GameState.JOE_BOSS) {
+        for (const rock of arenaRocks) {
+            const dx = player.pos.x - rock.mesh.position.x;
+            const dz = player.pos.z - rock.mesh.position.z;
+            const minDist = rock.radius + 0.85;
+            const d2 = dx * dx + dz * dz;
+            if (d2 < minDist * minDist && d2 > 0.0001) {
+                const d = Math.sqrt(d2);
+                player.pos.x = rock.mesh.position.x + dx / d * minDist;
+                player.pos.z = rock.mesh.position.z + dz / d * minDist;
+            }
+        }
+    }
+
+    // Damage shake
+    if (player.hp < lastShakeHp) shakeTime = 0.25;
+    lastShakeHp = player.hp;
+    shakeTime = Math.max(0, shakeTime - dt);
+
+    camera.position.copy(player.pos);
+    camera.position.y += Math.sin(player.bobTimer) * (player.isSprinting ? 0.14 : 0.08);
+    if (shakeTime > 0) {
+        camera.position.x += (Math.random() - 0.5) * shakeTime * 0.9;
+        camera.position.y += (Math.random() - 0.5) * shakeTime * 0.9;
+    }
+    const wantFov = zoomWant || (player.isSprinting ? 82 : 72);
+    sprintFov += (wantFov - sprintFov) * Math.min(1, dt * 8);
+    if (Math.abs(camera.fov - sprintFov) > 0.05) { camera.fov = sprintFov; camera.updateProjectionMatrix(); }
+    player.isSprinting = false;
+
+    // Check if player walked into Spaceship during RETURN_TO_SHIP
+    if (currentState === GameState.RETURN_TO_SHIP && player.pos.z < -17 && Math.abs(player.pos.x) < 8) {
+        startBetrayalCutscene();
+    }
+
+    // Reload timer & weapon animation
+    if (player.reloading) {
+        player.reloadTimer -= dt;
+        weaponGroup.rotation.x = Math.sin((1.15 - player.reloadTimer) * Math.PI) * 0.65;
+        if (player.reloadTimer <= 0) {
+            player.reloading = false;
+            player.ammo = player.maxAmmo;
+            weaponGroup.rotation.x = 0;
+            updateHUD();
+        }
+    } else {
+        weaponRecoil = Math.max(0, weaponRecoil - dt * 1.8);
+        weaponGroup.position.z = -0.65 + weaponRecoil * 0.35;
+        weaponGroup.rotation.x = weaponRecoil * 0.45;
+    }
+}
+
+function updateEnemiesAndProjectiles(dt, elapsed) {
+    // Rotate Jupiter & Waypoint
+    jupiterSphere.rotation.y += dt * 0.04;
+    if (waypointBeacon.visible) {
+        waypointBeacon.rotation.y += dt * 2.5;
+    }
+
+    // Update Keis Flying Keys
+    for (const k of keisEnemies) {
+        k.phase += dt * 6;
+        k.mesh.rotation.y += dt * 4.5;
+        k.mesh.rotation.z = Math.sin(k.phase) * 0.25;
+
+        if (
+            currentState === GameState.ACT1_SURFACE ||
+            currentState === GameState.ACT2_SHIP_AMBUSH
+        ) {
+            const target = player.pos.clone();
+            target.y -= 0.3;
+            const toPlayer = target.sub(k.mesh.position);
+            const dist = toPlayer.length();
+
+            if (dist > 1.8) {
+                toPlayer.normalize();
+                k.mesh.position.addScaledVector(toPlayer, k.speed * dt);
+            } else {
+                // Attack player
+                k.attackCooldown -= dt;
+                if (k.attackCooldown <= 0) {
+                    k.attackCooldown = 0.85;
+                    player.hp -= 9;
+                    updateHUD();
+                    const flash = document.getElementById('damage-flash');
+                    flash.style.opacity = '1';
+                    setTimeout(() => { flash.style.opacity = '0'; }, 140);
+
+                    if (player.hp <= 0 && !badEndingStarted) {
+                        player.hp = 0;
+                        updateHUD();
+                        startBadEnding();
+                        break;
+                    }
+                }
+            }
+
+            // Keep flying Keis inside the ship and prevent them passing through its hull.
+            if (currentState === GameState.ACT2_SHIP_AMBUSH) {
+                k.mesh.position.x = Math.max(-8.65, Math.min(8.65, k.mesh.position.x));
+                k.mesh.position.z = Math.max(-38.25, Math.min(-17.2, k.mesh.position.z));
+            } else {
+                // Keep surface Keis out of the ship's hull walls
+                if (k.mesh.position.z < -17 && k.mesh.position.z > -39 && Math.abs(k.mesh.position.x) < 10.2 && Math.abs(k.mesh.position.x) > 8.8) {
+                    k.mesh.position.x = Math.sign(k.mesh.position.x) * (Math.abs(k.mesh.position.x) < 9.5 ? 8.8 : 10.2);
+                }
+                for (const rock of arenaRocks) {
+                    const dx = k.mesh.position.x - rock.mesh.position.x;
+                    const dz = k.mesh.position.z - rock.mesh.position.z;
+                    const minDist = rock.radius + 0.45;
+                    const d2 = dx * dx + dz * dz;
+                    if (d2 < minDist * minDist && d2 > 0.0001) {
+                        const d = Math.sqrt(d2);
+                        k.mesh.position.x = rock.mesh.position.x + dx / d * minDist;
+                        k.mesh.position.z = rock.mesh.position.z + dz / d * minDist;
+                    }
+                }
+            }
+
+            if (Math.random() < 0.004) {
+                audio.playKeisChant();
+            }
+        } else {
+            // Hovering during cutscene
+            k.mesh.position.y += Math.sin(k.phase) * 0.02;
+        }
+
+        projectToScreen(k.mesh.position.clone().add(new THREE.Vector3(0, 1.3, 0)), k.chantEl);
+    }
+
+    // Update Crew Floating Labels
+    Object.values(crew).forEach(c => {
+        if (c.alive && c.mesh.visible) {
+            projectToScreen(
+                c.mesh.position.clone().add(new THREE.Vector3(0, c.headHeight, 0)),
+                c.labelEl
+            );
+        }
+    });
+
+    // Update Tracer Bullets
+    for (let i = bullets.length - 1; i >= 0; i--) {
+        const b = bullets[i];
+        b.mesh.position.addScaledVector(b.dir, b.speed * dt);
+        b.life -= dt;
+        if (b.life <= 0) {
+            scene.remove(b.mesh);
+            bullets.splice(i, 1);
+        }
+    }
+
+    // Update Explosion Particles
+    for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.vel.y -= 18 * dt;
+        p.mesh.position.addScaledVector(p.vel, dt);
+        p.life -= dt;
+        p.mesh.scale.setScalar(Math.max(0.01, p.life));
+        if (p.life <= 0) {
+            scene.remove(p.mesh);
+            particles.splice(i, 1);
+        }
+    }
+}
+
+function animate() {
+    requestAnimationFrame(animate);
+    const dt = Math.min(clock.getDelta(), 0.05);
+    const elapsed = clock.getElapsedTime();
+
+    if (currentState === GameState.MENU) {
+        // Dark FNaF Security Monitor Lighting & Framing
+        scene.background = new THREE.Color(0x020204);
+        scene.fog.color.setHex(0x020204);
+        scene.fog.density = 0.065;
+        hemiLight.intensity = 0.08;
+        sunLight.intensity = 0.05;
+
+        // Position CaseOh on the right side of the monitor staring into the camera
+        crew.caseoh.mesh.position.set(1.85, 0, 6.2);
+        crew.caseoh.mesh.rotation.y = isMenuGlitching
+            ? (Math.random() - 0.5) * 0.4
+            : -0.24 + Math.sin(elapsed * 1.4) * 0.04;
+        crew.caseoh.mesh.rotation.z = isMenuGlitching
+            ? (Math.random() - 0.5) * 0.25
+            : Math.sin(elapsed * 2.1) * 0.025;
+        crew.caseoh.labelEl.style.display = 'none';
+
+        // Hide other crew members on the FNaF title screen
+        ['speed', 'mateo', 'kreek', 'joe'].forEach(k => {
+            crew[k].mesh.visible = false;
+            crew[k].labelEl.style.display = 'none';
+        });
+
+        menuSecurityLight.target.position.set(1.85, 2.3, 6.2);
+        if (!isMenuGlitching) {
+            crew.caseoh.mesh.visible = true;
+            menuKeisGroup.visible = false;
+            menuSecurityLight.color.setHex(0x93c5fd);
+            // Subtle FNaF fluorescent light flicker
+            menuSecurityLight.intensity = Math.random() < 0.06 ? 1.1 : 3.2 + Math.sin(elapsed * 9) * 0.25;
+        } else {
+            menuKeisLeft.rotation.z = Math.sin(elapsed * 35) * 0.2;
+            menuKeisCenter.rotation.z = -Math.sin(elapsed * 40) * 0.22;
+            menuKeisRight.rotation.z = Math.cos(elapsed * 32) * 0.2;
+        }
+
+        // Camera locked like a fixed shuttle security camera
+        camera.position.set(0.45, 2.65, 11.2);
+        camera.lookAt(0.85, 2.35, 6.2);
+        weaponGroup.visible = false;
+
+        // Random periodic FNaF glitch bursts every 2 - 4 seconds
+        nextGlitchCountdown -= dt;
+        if (nextGlitchCountdown <= 0) {
+            nextGlitchCountdown = 2.0 + Math.random() * 2.0;
+            triggerFnafGlitch(220 + Math.random() * 240);
+        }
+
+        // Update live 2011 archive clock & static grain
+        const sec = String(Math.floor(elapsed) % 60).padStart(2, '0');
+        const min = String(Math.floor(elapsed / 60) % 60).padStart(2, '0');
+        timestampEl.textContent = `11/14/2011 12:${min}:${sec} AM`;
+        drawFnafStatic();
+    } else if (
+        currentState === GameState.QUEST ||
+        currentState === GameState.ACT1_SURFACE ||
+        currentState === GameState.RETURN_TO_SHIP ||
+        currentState === GameState.ACT2_SHIP_AMBUSH ||
+        currentState === GameState.JOE_BOSS
+    ) {
+        weaponGroup.visible = currentState !== GameState.QUEST || (quest && quest.step >= 7);
+        updateFPSPlayer(dt);
+        if (currentState === GameState.QUEST) questTick(dt, elapsed);
+    } else {
+        weaponGroup.visible = false;
+    }
+
+    updateEnemiesAndProjectiles(dt, elapsed);
+    renderer.render(scene, camera);
+}
+
+window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    resizeStaticCanvas();
+});
+
+window.onload = function () {
+    resetCrewPositions();
+    animate();
+};
+</script>
+</body>
+</html>
