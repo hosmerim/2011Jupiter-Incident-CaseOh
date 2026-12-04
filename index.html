@@ -33,6 +33,7 @@
         }
 
         canvas {
+            touch-action: none;
             display: block;
             width: 100%;
             height: 100%;
@@ -681,12 +682,34 @@
             display: none;
             justify-content: space-between;
             pointer-events: none;
+            padding-bottom: env(safe-area-inset-bottom, 0px);
         }
 
         @media (pointer: coarse) {
             #touch-ui.active {
                 display: flex;
             }
+        }
+
+        @media (pointer: coarse), (max-width: 800px) {
+            #touch-ui.active { display: flex; }
+            #touch-ui { bottom: max(12px, env(safe-area-inset-bottom)); left: 10px; right: 10px; }
+            .dpad { grid-template-columns: repeat(3, min(14vw, 58px)); grid-template-rows: repeat(2, min(14vw, 58px)); gap: 5px; }
+            .t-btn { min-width: 44px; min-height: 44px; font-size: 14px; touch-action: none; }
+            .t-actions { gap: 7px; align-items: flex-end; }
+            .t-act { width: clamp(48px, 14vw, 68px); height: clamp(48px, 14vw, 68px); font-size: 8px; touch-action: none; }
+            #top-bar { top: max(8px, env(safe-area-inset-top)); right: 8px; gap: 5px; }
+            .util-btn { font-size: 8px; padding: 7px 8px; }
+            .hud-top-left { top: 8px; left: 8px; gap: 5px; }
+            .hud-box { min-width: 0; width: min(42vw, 220px); padding: 7px; }
+            .hud-row { font-size: 7px; }
+            #objective-banner { top: 66px; max-width: 90vw; font-size: 8px; padding: 7px; }
+            #pointer-hint { display: none !important; }
+            #cutscene-box { bottom: max(10px, env(safe-area-inset-bottom)); padding: 12px; }
+            .cs-btn { font-size: 8px; padding: 9px; }
+            .fnaf-cam-header { padding-right: 0; font-size: 8px; gap: 8px; }
+            #fnaf-timestamp { display: none; }
+            .fnaf-footer { font-size: 7px; }
         }
 
         .dpad {
@@ -698,6 +721,7 @@
         }
 
         .t-btn {
+            touch-action: none;
             background: rgba(255, 255, 255, 0.16);
             border: 2px solid rgba(255, 183, 3, 0.6);
             border-radius: 8px;
@@ -841,6 +865,7 @@
         <button class="t-btn" data-key="KeyD">▶</button>
     </div>
     <div class="t-actions">
+        <button id="btn-touch-jump" class="t-act" style="background: rgba(56,189,248,0.8);">JUMP</button>
         <button id="btn-touch-reload" class="t-act" style="background: rgba(255,107,53,0.85);">R<br>RELOAD</button>
         <button id="btn-touch-fire" class="t-act">FIRE</button>
     </div>
@@ -963,24 +988,12 @@ class AudioSystem {
         this.muted = !this.muted;
         if (this.muted) {
             this.stopFnafAmbience();
-            if ('speechSynthesis' in window) window.speechSynthesis.cancel();
         } else if (currentState === GameState.MENU) {
             this.startFnafAmbience();
         }
         return this.muted;
     }
 
-    speak(text, pitch = 0.85, rate = 1.05) {
-        if (this.muted) return;
-        if ('speechSynthesis' in window) {
-            window.speechSynthesis.cancel();
-            const utter = new SpeechSynthesisUtterance(text);
-            utter.pitch = pitch;
-            utter.rate = rate;
-            utter.volume = 1.0;
-            window.speechSynthesis.speak(utter);
-        }
-    }
 
     playGunshot(isFinal = false) {
         if (this.muted) return;
@@ -1705,7 +1718,6 @@ let shoutTimeout = null;
 function triggerCaseOhShout(text, pitch = 0.78) {
     shoutBanner.textContent = text;
     shoutBanner.classList.add('active');
-    audio.speak(text, pitch, 1.05);
     clearTimeout(shoutTimeout);
     shoutTimeout = setTimeout(() => {
         shoutBanner.classList.remove('active');
@@ -2136,7 +2148,6 @@ function startBadEnding() {
     camera.position.set(3.4, 2.0, -28.8);
     camera.lookAt(0.5, 1.0, -30.8);
     audio.playExplosion();
-    audio.speak('You thought I was one of yall. We were enemies till the end.', 0.55, 0.82);
 
     const endingScreen = document.getElementById('ending-screen');
     const endingCard = document.getElementById('ending-card');
@@ -2308,14 +2319,64 @@ window.addEventListener('keyup', (e) => {
     keysPressed[e.code] = false;
 });
 
-// Mobile Touch Bindings
+// Mobile controls: Pointer Events support touch, pen and mouse; always release keys
+// on cancellation so movement cannot get stuck after a swipe or interrupted touch.
+function bindHoldButton(button, onPress, onRelease) {
+    if (!button) return;
+    button.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        if (button.setPointerCapture) button.setPointerCapture(e.pointerId);
+        onPress(e);
+    });
+    const release = (e) => {
+        if (e) e.preventDefault();
+        onRelease && onRelease(e);
+    };
+    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(type =>
+        button.addEventListener(type, release)
+    );
+}
 document.querySelectorAll('.t-btn').forEach(btn => {
     const code = btn.dataset.key;
-    btn.addEventListener('touchstart', (e) => { e.preventDefault(); keysPressed[code] = true; });
-    btn.addEventListener('touchend', (e) => { e.preventDefault(); keysPressed[code] = false; });
+    bindHoldButton(btn, () => { keysPressed[code] = true; }, () => { keysPressed[code] = false; });
 });
-document.getElementById('btn-touch-fire').addEventListener('touchstart', (e) => { e.preventDefault(); fireWeapon(); });
-document.getElementById('btn-touch-reload').addEventListener('touchstart', (e) => { e.preventDefault(); startReload(); });
+bindHoldButton(document.getElementById('btn-touch-fire'), () => fireWeapon(), null);
+bindHoldButton(document.getElementById('btn-touch-reload'), () => startReload(), null);
+bindHoldButton(document.getElementById('btn-touch-jump'), () => {
+    if (player.canJump && [GameState.QUEST, GameState.ACT1_SURFACE, GameState.RETURN_TO_SHIP, GameState.ACT2_SHIP_AMBUSH, GameState.JOE_BOSS].includes(currentState)) {
+        player.vel.y = 8.5;
+        player.canJump = false;
+    }
+}, null);
+
+// Touch-drag camera look. The left-side movement pad remains independently usable.
+let activeLookPointer = null;
+renderer.domElement.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'touch') return;
+    if (![GameState.QUEST, GameState.ACT1_SURFACE, GameState.RETURN_TO_SHIP, GameState.ACT2_SHIP_AMBUSH, GameState.JOE_BOSS].includes(currentState)) return;
+    if (e.clientX < window.innerWidth * 0.38) return;
+    activeLookPointer = e.pointerId;
+    prevMouse = { x: e.clientX, y: e.clientY };
+    isDraggingLook = true;
+    e.preventDefault();
+});
+window.addEventListener('pointermove', (e) => {
+    if (e.pointerType !== 'touch' || e.pointerId !== activeLookPointer || !isDraggingLook) return;
+    const sensitivity = 0.004;
+    player.yaw -= (e.clientX - prevMouse.x) * sensitivity;
+    player.pitch -= (e.clientY - prevMouse.y) * sensitivity;
+    player.pitch = Math.max(-Math.PI / 2.2, Math.min(Math.PI / 2.2, player.pitch));
+    prevMouse = { x: e.clientX, y: e.clientY };
+    e.preventDefault();
+}, { passive: false });
+function endTouchLook(e) {
+    if (e.pointerId === activeLookPointer) {
+        activeLookPointer = null;
+        isDraggingLook = false;
+    }
+}
+window.addEventListener('pointerup', endTouchLook);
+window.addEventListener('pointercancel', endTouchLook);
 
 
 
@@ -2552,7 +2613,7 @@ function resumeQuests() {
 }
 
 // ---- Quest flow helpers ----
-function questSay(txt, ms, line, pitch) { quest.msg = txt; quest.msgT = ms; if (line) audio.speak(line, pitch || 1, 1.05); }
+function questSay(txt, ms, line, pitch) { quest.msg = txt; quest.msgT = ms; }
 function questAdvance() {
     const q = quest; q.step++; zoomWant = 0;
     applyDread(q.step === 8 ? 0.8 : q.step / 14);
@@ -2848,9 +2909,6 @@ function triggerFnafGlitch(durationMs = 360) {
     menuSecurityLight.intensity = 5.2;
 
     audio.playStaticBurst(durationMs / 1000);
-    if (Math.random() < 0.65) {
-        audio.speak('keis... keis... oalgo...', 0.45, 0.85);
-    }
 
     setTimeout(() => {
         isMenuGlitching = false;
