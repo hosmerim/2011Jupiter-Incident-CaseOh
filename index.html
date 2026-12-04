@@ -746,7 +746,23 @@
             font-family: 'Press Start 2P', monospace;
             font-size: 9px;
         }
-    </style>
+    
+        /* Mobile reliability overrides: keep controls above the game canvas and avoid browser gestures. */
+        html, body { overscroll-behavior: none; }
+        canvas { touch-action: none; }
+        #touch-ui { z-index: 1000; }
+        #touch-ui .dpad, #touch-ui .t-actions { position: relative; z-index: 1001; }
+        #touch-ui button { -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; touch-action: none; }
+        body.touch-device #touch-ui.active { display: flex !important; }
+        @media (max-width: 520px) {
+            #touch-ui { left: 7px; right: 7px; bottom: max(8px, env(safe-area-inset-bottom)); }
+            .dpad { grid-template-columns: repeat(3, minmax(40px, 12vw)); grid-template-rows: repeat(2, minmax(40px, 12vw)); gap: 4px; }
+            .t-btn { min-width: 40px; min-height: 40px; padding: 0; }
+            .t-actions { gap: 4px; }
+            .t-act { width: clamp(44px, 12vw, 58px); height: clamp(44px, 12vw, 58px); padding: 2px; font-size: 7px; }
+        }
+
+</style>
 </head>
 <body>
 
@@ -2087,6 +2103,9 @@ function startBetrayalCutscene() {
 }
 
 function startAct2ShipAmbush() {
+    // The crate must stay gone after Joe opens it in the betrayal cutscene.
+    // Hide it again here as a safeguard against any scene/setup code restoring it.
+    keisCrate.visible = false;
     saveCheckpoint('ship');
     currentState = GameState.ACT2_SHIP_AMBUSH;
     crew.joe.labelEl.textContent = 'Joe Bart';
@@ -2318,6 +2337,17 @@ window.addEventListener('keydown', (e) => {
 window.addEventListener('keyup', (e) => {
     keysPressed[e.code] = false;
 });
+window.addEventListener('blur', () => {
+    Object.keys(keysPressed).forEach(code => { keysPressed[code] = false; });
+});
+document.addEventListener('visibilitychange', () => {
+    if (document.hidden) Object.keys(keysPressed).forEach(code => { keysPressed[code] = false; });
+});
+
+// Detect touch devices directly; some mobile browsers report a fine pointer or omit the coarse-pointer media query.
+if (('ontouchstart' in window) || (navigator.maxTouchPoints > 0)) {
+    document.body.classList.add('touch-device');
+}
 
 // Mobile controls: Pointer Events support touch, pen and mouse; always release keys
 // on cancellation so movement cannot get stuck after a swipe or interrupted touch.
@@ -2339,6 +2369,17 @@ function bindHoldButton(button, onPress, onRelease) {
 document.querySelectorAll('.t-btn').forEach(btn => {
     const code = btn.dataset.key;
     bindHoldButton(btn, () => { keysPressed[code] = true; }, () => { keysPressed[code] = false; });
+    // Fallback for embedded/mobile browsers that fail to dispatch Pointer Events reliably.
+    btn.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        keysPressed[code] = true;
+    }, { passive: false });
+    const releaseTouchKey = (e) => {
+        e.preventDefault();
+        keysPressed[code] = false;
+    };
+    btn.addEventListener('touchend', releaseTouchKey, { passive: false });
+    btn.addEventListener('touchcancel', releaseTouchKey, { passive: false });
 });
 bindHoldButton(document.getElementById('btn-touch-fire'), () => fireWeapon(), null);
 bindHoldButton(document.getElementById('btn-touch-reload'), () => startReload(), null);
@@ -2782,6 +2823,7 @@ function loadCheckpoint(name) {
     player.hp = 100; player.vel.set(0, 0, 0);
     keisCrate.position.set(0, 1.8, -4); keisCrate.visible = (name === 'act1');
     if (name === 'act1') { startAct1FPS(); return; }
+    keisCrate.visible = false;
     ['speed', 'mateo', 'kreek'].forEach(k => {
         crew[k].alive = false; crew[k].mesh.visible = false; crew[k].labelEl.style.display = 'none';
     });
