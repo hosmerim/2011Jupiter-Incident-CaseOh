@@ -758,8 +758,8 @@
             #touch-ui { left: 7px; right: 7px; bottom: max(8px, env(safe-area-inset-bottom)); }
             .dpad { grid-template-columns: repeat(3, minmax(40px, 12vw)); grid-template-rows: repeat(2, minmax(40px, 12vw)); gap: 4px; }
             .t-btn { min-width: 40px; min-height: 40px; padding: 0; }
-            .t-actions { gap: 4px; }
-            .t-act { width: clamp(44px, 12vw, 58px); height: clamp(44px, 12vw, 58px); padding: 2px; font-size: 7px; }
+            .t-actions { gap: 3px; flex-wrap: wrap; justify-content: flex-end; max-width: 64vw; }
+            .t-act { width: clamp(42px, 11vw, 54px); height: clamp(42px, 11vw, 54px); min-width: 42px; padding: 2px; font-size: 7px; }
         }
 
 </style>
@@ -881,8 +881,9 @@
         <button class="t-btn" data-key="KeyD">▶</button>
     </div>
     <div class="t-actions">
+        <button id="btn-touch-sprint" class="t-act" style="background: rgba(22,163,74,0.88);">SPRINT</button>
         <button id="btn-touch-jump" class="t-act" style="background: rgba(56,189,248,0.8);">JUMP</button>
-        <button id="btn-touch-reload" class="t-act" style="background: rgba(255,107,53,0.85);">R<br>RELOAD</button>
+        <button id="btn-touch-reload" class="t-act" style="background: rgba(255,107,53,0.85);">RELOAD</button>
         <button id="btn-touch-fire" class="t-act">FIRE</button>
     </div>
 </div>
@@ -2340,6 +2341,9 @@ window.addEventListener('keyup', (e) => {
 window.addEventListener('blur', () => {
     Object.keys(keysPressed).forEach(code => { keysPressed[code] = false; });
 });
+window.addEventListener('pagehide', () => {
+    Object.keys(keysPressed).forEach(code => { keysPressed[code] = false; });
+});
 document.addEventListener('visibilitychange', () => {
     if (document.hidden) Object.keys(keysPressed).forEach(code => { keysPressed[code] = false; });
 });
@@ -2383,6 +2387,15 @@ document.querySelectorAll('.t-btn').forEach(btn => {
 });
 bindHoldButton(document.getElementById('btn-touch-fire'), () => fireWeapon(), null);
 bindHoldButton(document.getElementById('btn-touch-reload'), () => startReload(), null);
+// Hold-to-sprint button for touchscreens. The Shift key state is always cleared on release/cancel.
+const sprintButton = document.getElementById('btn-touch-sprint');
+bindHoldButton(sprintButton, () => { keysPressed['ShiftLeft'] = true; }, () => { keysPressed['ShiftLeft'] = false; });
+if (sprintButton) {
+    sprintButton.addEventListener('touchstart', (e) => { e.preventDefault(); keysPressed['ShiftLeft'] = true; }, { passive: false });
+    const releaseSprint = (e) => { e.preventDefault(); keysPressed['ShiftLeft'] = false; };
+    sprintButton.addEventListener('touchend', releaseSprint, { passive: false });
+    sprintButton.addEventListener('touchcancel', releaseSprint, { passive: false });
+}
 bindHoldButton(document.getElementById('btn-touch-jump'), () => {
     if (player.canJump && [GameState.QUEST, GameState.ACT1_SURFACE, GameState.RETURN_TO_SHIP, GameState.ACT2_SHIP_AMBUSH, GameState.JOE_BOSS].includes(currentState)) {
         player.vel.y = 8.5;
