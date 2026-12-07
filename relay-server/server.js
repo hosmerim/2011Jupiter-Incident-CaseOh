@@ -54,6 +54,21 @@ function broadcastLobby(room) {
     }
 }
 
+function broadcastRoomEvent(room, payload) {
+    for (const player of room.players.values()) {
+        send(player.socket, { type: 'relay', senderId: 'server', payload });
+    }
+}
+
+function cancelRematch(room, reason) {
+    clearTimeout(room.rematchTimer);
+    room.rematchTimer = null;
+    room.rematchPending = false;
+    room.rematchVotes.clear();
+    room.started = false;
+    broadcastRoomEvent(room, { type: 'rematch-cancelled', reason });
+}
+
 function removePlayer(socket) {
     clients.delete(socket);
     const room = socket.room;
@@ -62,6 +77,7 @@ function removePlayer(socket) {
     socket.room = null;
     room.players.delete(socket.playerId);
     if (socket.playerId === room.hostId) {
+        clearTimeout(room.rematchTimer);
         for (const player of room.players.values()) {
             send(player.socket, { type: 'host-left' });
             player.socket.room = null;
@@ -69,6 +85,10 @@ function removePlayer(socket) {
         }
         rooms.delete(room.code);
         return;
+    }
+
+    if (room.rematchPending) {
+        cancelRematch(room, 'A player left. Returning to the multiplayer lobby.');
     }
 
     if (room.started) {
@@ -104,6 +124,9 @@ function createRoom(socket, message) {
         mode: message.mode,
         hostId: playerId,
         started: false,
+        rematchPending: false,
+        rematchVotes: new Map(),
+        rematchTimer: null,
         players: new Map()
     };
     const player = { id: playerId, index: 0, socket };
@@ -190,9 +213,49 @@ function handleMessage(socket, message) {
         return;
     }
 
+    if (message.type === 'rematch-vote') {
+        if (!room.started || !room.rematchPending || typeof message.rematch !== 'boolean') return;
+        room.rematchVotes.set(socket.playerId, message.rematch);
+        if (!message.rematch) {
+            cancelRematch(room, 'A player declined the rematch. Returning to the multiplayer lobby.');
+            return;
+        }
+
+        broadcastRoomEvent(room, {
+            type: 'rematch-vote-status',
+            count: room.rematchVotes.size,
+            total: room.players.size
+        });
+        if (room.rematchVotes.size === room.players.size) {
+            clearTimeout(room.rematchTimer);
+            room.rematchTimer = null;
+            room.rematchPending = false;
+            room.rematchVotes.clear();
+            send(room.players.get(room.hostId).socket, { type: 'rematch-start' });
+            relayToRoom(room, room.hostId, { type: 'rematch-start' });
+        }
+        return;
+    }
+
     if (message.type === 'world' || message.type === 'result') {
         if (!isHost || !room.started) return;
+        if (message.type === 'result') {
+            if (room.rematchPending) return;
+            room.rematchPending = true;
+            room.rematchVotes.clear();
+        }
         relayToRoom(room, socket.playerId, message);
+        if (message.type === 'result') {
+            if (room.players.size !== modes[room.mode]) {
+                cancelRematch(room, 'A player disconnected. Returning to the multiplayer lobby.');
+                return;
+            }
+            room.rematchTimer = setTimeout(() => {
+                if (room.rematchPending) {
+                    cancelRematch(room, 'Rematch timed out. Returning to the multiplayer lobby.');
+                }
+            }, 20000);
+        }
         return;
     }
 
