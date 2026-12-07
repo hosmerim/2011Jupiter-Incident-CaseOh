@@ -2664,6 +2664,15 @@ function multiPlayerRecord(index, id) {
     };
 }
 
+function multiPlayerModelY(record) {
+    const groundY = record.pos[2] < -17 ? 2.6 : 2.2;
+    return Math.max(0, record.pos[1] - groundY);
+}
+
+function multiPlayerModelYaw(record) {
+    return record.yaw + Math.PI;
+}
+
 function setMultiMode(mode) {
     if (multiplayer) return;
     selectedMultiMode = mode;
@@ -2944,7 +2953,7 @@ function handleMultiServerMessage(connection, message) {
         } else if (multiplayer.host) {
             handleHostMultiMessage({ peer: message.senderId }, message.payload);
         } else {
-            handleGuestMultiMessage(message.payload);
+            handleGuestMultiMessage(message.payload, message.senderId);
         }
     } else if (message.type === 'server-error') {
         multiplayer.rejected = true;
@@ -2983,13 +2992,26 @@ function handleHostMultiMessage(conn, message) {
         if (Number.isFinite(message.pitch)) p.pitch = Math.max(-1.4, Math.min(1.4, message.pitch));
     } else if (message.type === 'shot' && multiplayer.started && Array.isArray(message.dir)) {
         const dir = new THREE.Vector3(...message.dir);
-        if (dir.lengthSq() > 0.9 && dir.lengthSq() < 1.1) applyMultiShot(index, dir.normalize());
+        if (dir.lengthSq() > 0.9 && dir.lengthSq() < 1.1) {
+            const normalizedDir = dir.normalize();
+            const shooter = multiplayer.players[index];
+            spawnEnemyBullet(shooter.pos, normalizedDir);
+            applyMultiShot(index, normalizedDir);
+            if (multiplayer.transport !== 'websocket') {
+                broadcastMulti({
+                    type: 'shot-visual',
+                    shooterIndex: index,
+                    origin: shooter.pos,
+                    dir: normalizedDir.toArray()
+                });
+            }
+        }
     } else if (message.type === 'keis-hit' && multiplayer.started && multiplayer.mode === 'keis' && Number.isInteger(message.enemy)) {
         damageMultiKeis(message.enemy);
     }
 }
 
-function handleGuestMultiMessage(message) {
+function handleGuestMultiMessage(message, senderId = null) {
     if (!multiplayer || multiplayer.host || !message) return;
     if (message.type === 'assigned') {
         multiplayer.localIndex = message.index;
@@ -3012,6 +3034,20 @@ function handleGuestMultiMessage(message) {
         startMultiMatch(false);
     } else if (message.type === 'world' && multiplayer.started) {
         applyMultiWorld(message);
+    } else if (message.type === 'shot' && multiplayer.started && Array.isArray(message.dir)) {
+        const shooter = multiplayer.players.find(player => player && player.id === senderId);
+        const direction = new THREE.Vector3(...message.dir);
+        if (shooter && direction.lengthSq() > 0.9 && direction.lengthSq() < 1.1) {
+            spawnEnemyBullet(message.origin || shooter.pos, direction.normalize());
+        }
+    } else if (message.type === 'shot-visual' && multiplayer.started && Array.isArray(message.dir)) {
+        const direction = new THREE.Vector3(...message.dir);
+        if (message.shooterIndex !== multiplayer.localIndex &&
+            Array.isArray(message.origin) && message.origin.length === 3 &&
+            message.origin.every(Number.isFinite) &&
+            direction.lengthSq() > 0.9 && direction.lengthSq() < 1.1) {
+            spawnEnemyBullet(message.origin, direction.normalize());
+        }
     } else if (message.type === 'result') {
         const won = message.winnerTeam !== null &&
             multiplayer.players[multiplayer.localIndex]?.team === message.winnerTeam;
@@ -3100,8 +3136,8 @@ function startMultiMatch(isHost, players = null) {
         actor.mesh.visible = index !== multiplayer.localIndex;
         actor.alive = true;
         actor.labelEl.style.display = index === multiplayer.localIndex ? 'none' : 'block';
-        actor.mesh.position.set(record.pos[0], 0, record.pos[2]);
-        actor.mesh.rotation.y = record.yaw + Math.PI;
+        actor.mesh.position.set(record.pos[0], multiPlayerModelY(record), record.pos[2]);
+        actor.mesh.rotation.y = multiPlayerModelYaw(record);
     });
     Object.keys(crew).forEach(key => {
         if (!multiplayer.players.some(record => record.character === key)) {
@@ -3132,8 +3168,8 @@ function applyMultiWorld(message) {
             } else {
                 const actor = crew[record.character];
                 if (!actor) return;
-                actor.mesh.position.set(record.pos[0], 0, record.pos[2]);
-                actor.mesh.rotation.y = record.yaw + Math.PI;
+                actor.mesh.position.set(record.pos[0], multiPlayerModelY(record), record.pos[2]);
+                actor.mesh.rotation.y = multiPlayerModelYaw(record);
                 actor.alive = record.alive;
                 actor.mesh.visible = record.alive;
                 actor.labelEl.style.display = record.alive ? 'block' : 'none';
@@ -3185,8 +3221,33 @@ function submitMultiplayerShot(direction) {
         }
         return;
     }
-    if (multiplayer.host) applyMultiShot(multiplayer.localIndex, direction);
-    else sendMulti(multiplayer.hostConnection, { type: 'shot', dir: direction.toArray() });
+    if (multiplayer.host) {
+        applyMultiShot(multiplayer.localIndex, direction);
+        broadcastMulti({
+            type: 'shot-visual',
+            shooterIndex: multiplayer.localIndex,
+            origin: player.pos.toArray(),
+            dir: direction.toArray()
+        });
+    } else {
+        sendMulti(multiplayer.hostConnection, {
+            type: 'shot',
+            origin: player.pos.toArray(),
+            dir: direction.toArray()
+        });
+    }
+}
+
+function spawnEnemyBullet(origin, direction) {
+    if (!Array.isArray(origin) || origin.length !== 3 || !origin.every(Number.isFinite)) return;
+    const mesh = new THREE.Mesh(
+        new THREE.SphereGeometry(0.22, 8, 8),
+        new THREE.MeshBasicMaterial({ color: 0xff3030 })
+    );
+    const dir = direction.clone().normalize();
+    mesh.position.fromArray(origin).addScaledVector(dir, 0.9);
+    scene.add(mesh);
+    bullets.push({ mesh, dir, speed: 95, life: 0.7 });
 }
 
 function applyMultiShot(shooterIndex, direction) {
@@ -3334,8 +3395,8 @@ function syncMultiPlayer(dt) {
         if (index === multiplayer.localIndex || !record) return;
         const actor = crew[record.character];
         if (!actor) return;
-        actor.mesh.position.set(record.pos[0], 0, record.pos[2]);
-        actor.mesh.rotation.y = record.yaw + Math.PI;
+        actor.mesh.position.set(record.pos[0], multiPlayerModelY(record), record.pos[2]);
+        actor.mesh.rotation.y = multiPlayerModelYaw(record);
         actor.alive = record.alive;
         actor.mesh.visible = record.alive;
         actor.labelEl.style.display = record.alive ? 'block' : 'none';
