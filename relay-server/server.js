@@ -259,6 +259,12 @@ function handleMessage(socket, message) {
         return;
     }
 
+    if (message.type === 'shot-visual') {
+        if (!isHost || !room.started) return;
+        relayToRoom(room, socket.playerId, message);
+        return;
+    }
+
     if (['state', 'shot', 'keis-hit'].includes(message.type)) {
         if (isHost || !room.started) return;
         relayToRoom(room, socket.playerId, message);
