@@ -923,7 +923,7 @@
         </div>
         <div id="multi-team-info">1v1: CaseOh vs Joe Bart</div>
         <label id="multi-server-label" for="multi-server-url">MULTIPLAYER SERVER (WSS)</label>
-        <input id="multi-server-url" type="url" inputmode="url" autocomplete="url" placeholder="wss://your-server.onrender.com/ws">
+        <input id="multi-server-url" type="url" inputmode="url" autocomplete="url" value="wss://two011jupiter-incident-caseoh.onrender.com/ws" placeholder="wss://two011jupiter-incident-caseoh.onrender.com/ws">
         <small class="multi-server-hint">Render sunucunun adresi. Bir kez girince bu cihazda saklanır.</small>
         <div id="multi-lobby" class="hidden">
             <div id="multi-lobby-title">ROOM LOBBY</div>
@@ -946,7 +946,11 @@
     <section class="multi-card">
         <h2 id="multi-result-title" class="multi-title">MATCH COMPLETE</h2>
         <p id="multi-result-copy" class="multi-copy"></p>
-        <div class="multi-actions"><button id="multi-result-back" class="multi-action">ANA MENÜ</button></div>
+        <div id="multi-rematch-status" class="multi-copy"></div>
+        <div class="multi-actions">
+            <button id="multi-rematch" class="multi-action">REMATCH</button>
+            <button id="multi-result-back" class="multi-action secondary">MULTIPLAYER</button>
+        </div>
     </section>
 </div>
 
@@ -2878,6 +2882,16 @@ function applyServerLobby(message) {
     }
 }
 
+function handleMultiRematchMessage(message) {
+    if (!multiplayer || !message) return;
+    if (message.type === 'rematch-vote-status') {
+        document.getElementById('multi-rematch-status').textContent =
+            `Rematch votes: ${message.count}/${message.total}. Waiting for everyone...`;
+    } else if (message.type === 'rematch-cancelled') {
+        returnMultiToLobby(message.reason);
+    }
+}
+
 function handleMultiServerMessage(connection, message) {
     if (!multiplayer || !message) return;
     if (message.type === 'created') {
@@ -2920,10 +2934,14 @@ function handleMultiServerMessage(connection, message) {
             applyServerLobby({ players: message.players, needed: MULTI_MODE_INFO[multiplayer.mode].players });
             startMultiMatch(true);
         }
+    } else if (message.type === 'rematch-start') {
+        startMultiRematch();
     } else if (message.type === 'host-left') {
         finishMultiMatch('HOST LEFT', 'Oda sahibi bağlantıyı kapattı.', false);
     } else if (message.type === 'relay') {
-        if (multiplayer.host) {
+        if (['rematch-vote-status', 'rematch-cancelled'].includes(message.payload?.type)) {
+            handleMultiRematchMessage(message.payload);
+        } else if (multiplayer.host) {
             handleHostMultiMessage({ peer: message.senderId }, message.payload);
         } else {
             handleGuestMultiMessage(message.payload);
@@ -3002,6 +3020,10 @@ function handleGuestMultiMessage(message) {
             message.winnerTeam === null ? message.text : won ? 'Takımın kazandı!' : 'Rakip takım kazandı.',
             false
         );
+    } else if (message.type === 'rematch-start') {
+        startMultiRematch();
+    } else if (message.type === 'rematch-vote-status' || message.type === 'rematch-cancelled') {
+        handleMultiRematchMessage(message);
     }
 }
 
@@ -3329,8 +3351,42 @@ function finishMultiMatch(title, text, isHost, winnerTeam = null) {
     }
     document.getElementById('multi-result-title').textContent = title;
     document.getElementById('multi-result-copy').textContent = text;
+    document.getElementById('multi-rematch-status').textContent =
+        'Choose REMATCH. If everyone does not agree within 20 seconds, you will return to the multiplayer lobby.';
+    document.getElementById('multi-rematch').disabled = false;
+    document.getElementById('multi-result-back').disabled = false;
     document.getElementById('multiplayer-result').classList.remove('hidden');
     document.exitPointerLock?.();
+}
+
+function startMultiRematch() {
+    if (!multiplayer) return;
+    multiplayer.players = multiplayer.players.map(record => multiPlayerRecord(record.index, record.id));
+    multiplayer.started = false;
+    multiplayer.ended = false;
+    startMultiMatch(multiplayer.host);
+}
+
+function returnMultiToLobby(reason = '') {
+    if (!multiplayer) return;
+    multiplayer.started = false;
+    multiplayer.ended = false;
+    multiplayer.players = multiplayer.players.map(record => multiPlayerRecord(record.index, record.id));
+    currentState = GameState.MENU;
+    document.getElementById('multiplayer-result').classList.add('hidden');
+    document.getElementById('fps-hud').classList.add('hidden');
+    document.getElementById('touch-ui').classList.remove('active');
+    document.getElementById('btn-multi-leave').classList.add('hidden');
+    document.getElementById('title-screen').classList.remove('hidden');
+    multiScreen.classList.remove('hidden');
+    document.querySelector('.hud-top-left').style.display = '';
+    clearAllKeis();
+    resetCrewPositions();
+    setMultiSessionControls(multiplayer.host);
+    renderMultiLobby(multiplayer.players, MULTI_MODE_INFO[multiplayer.mode].players);
+    document.getElementById('multi-start').disabled =
+        !multiplayer.host || multiplayer.players.length !== MULTI_MODE_INFO[multiplayer.mode].players;
+    setMultiStatus(reason || 'Rematch declined or timed out. You are back in the multiplayer lobby.');
 }
 
 function closeMultiSession() {
@@ -3780,12 +3836,26 @@ document.getElementById('multi-close').addEventListener('click', () => {
     else multiScreen.classList.add('hidden');
 });
 document.getElementById('btn-multi-leave').addEventListener('click', closeMultiSession);
-document.getElementById('multi-result-back').addEventListener('click', closeMultiSession);
+document.getElementById('multi-rematch').addEventListener('click', () => {
+    if (!multiplayer || !multiplayer.ended) return;
+    sendMulti(multiplayer.serverConnection, { type: 'rematch-vote', rematch: true });
+    document.getElementById('multi-rematch').disabled = true;
+    document.getElementById('multi-rematch-status').textContent =
+        'You voted for a rematch. Waiting for the other players...';
+});
+document.getElementById('multi-result-back').addEventListener('click', () => {
+    if (!multiplayer || !multiplayer.ended) return;
+    sendMulti(multiplayer.serverConnection, { type: 'rematch-vote', rematch: false });
+    document.getElementById('multi-rematch').disabled = true;
+    document.getElementById('multi-result-back').disabled = true;
+    document.getElementById('multi-rematch-status').textContent =
+        'You declined the rematch. Returning everyone to the multiplayer lobby...';
+});
 document.getElementById('multi-room-code').addEventListener('keydown', event => {
     if (event.key === 'Enter') joinMultiRoom();
 });
 try {
-    document.getElementById('multi-server-url').value = localStorage.getItem('jupiterMultiplayerServer') || '';
+    document.getElementById('multi-server-url').value = localStorage.getItem('jupiterMultiplayerServer') || 'wss://two011jupiter-incident-caseoh.onrender.com/ws';
 } catch (error) {}
 
 // UI Buttons
