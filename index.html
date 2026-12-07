@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>2011 Jupiter Incident: CaseOh (3D)</title>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
     <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet">
     <style>
         * {
@@ -762,6 +763,69 @@
             .t-act { width: clamp(42px, 11vw, 54px); height: clamp(42px, 11vw, 54px); min-width: 42px; padding: 2px; font-size: 7px; }
         }
 
+        #multiplayer-screen, #multiplayer-result {
+            position: fixed;
+            inset: 0;
+            z-index: 60;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 18px;
+            background: rgba(2, 2, 8, 0.94);
+        }
+        .multi-card {
+            width: min(620px, 100%);
+            max-height: 92vh;
+            overflow-y: auto;
+            padding: clamp(20px, 4vw, 36px);
+            background: linear-gradient(145deg, rgba(20, 24, 38, .98), rgba(8, 8, 16, .98));
+            border: 2px solid #ff6b35;
+            border-radius: 12px;
+            box-shadow: 0 0 36px rgba(255, 107, 53, .24);
+        }
+        .multi-title {
+            margin-bottom: 12px;
+            color: #ffb703;
+            font: clamp(15px, 2.5vw, 21px) 'Press Start 2P', monospace;
+            line-height: 1.5;
+        }
+        .multi-copy { margin-bottom: 16px; color: #cbd5e1; font-size: 18px; }
+        .multi-modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 18px 0 12px; }
+        .multi-mode, .multi-action {
+            min-height: 48px;
+            padding: 10px;
+            color: #f8fafc;
+            background: #171827;
+            border: 1px solid #64748b;
+            border-radius: 6px;
+            font: 9px 'Press Start 2P', monospace;
+            line-height: 1.6;
+            cursor: pointer;
+        }
+        .multi-mode.selected { border-color: #ffb703; background: #4a2118; color: #fde68a; }
+        .multi-actions { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 12px; }
+        .multi-action { background: linear-gradient(180deg, #ff6b35, #d90429); border-color: #ffb703; }
+        .multi-action.secondary { background: #171827; border-color: #64748b; }
+        .multi-room-row { display: flex; gap: 8px; margin-top: 14px; }
+        #multi-room-code {
+            flex: 1;
+            min-width: 0;
+            padding: 12px;
+            color: #fff;
+            background: #080a12;
+            border: 1px solid #64748b;
+            border-radius: 6px;
+            font: 13px 'Press Start 2P', monospace;
+            text-transform: lowercase;
+        }
+        #multi-status { min-height: 28px; margin-top: 16px; color: #fde68a; font-size: 17px; }
+        #multi-team-info { padding: 10px; color: #94a3b8; background: rgba(0,0,0,.28); border-radius: 5px; font-size: 16px; line-height: 1.5; }
+        #multiplayer-result { z-index: 70; }
+        @media (max-width: 520px) {
+            .multi-modes { grid-template-columns: 1fr; }
+            .multi-room-row { flex-direction: column; }
+        }
+
 </style>
 </head>
 <body>
@@ -773,6 +837,7 @@
 
 <!-- Top Utility Buttons -->
 <div id="top-bar">
+    <button id="btn-multi-leave" class="util-btn hidden">LEAVE MATCH</button>
     <button id="btn-crt" class="util-btn">CRT: ON</button>
     <button id="btn-mute" class="util-btn">SOUND: ON</button>
 </div>
@@ -797,6 +862,9 @@
         <div class="fnaf-menu-options">
             <button id="btn-start-game" class="fnaf-menu-btn">
                 <span class="chevron">&gt;&gt;</span>NEW GAME
+            </button>
+            <button id="btn-multiplayer" class="fnaf-menu-btn">
+                <span class="chevron">&gt;&gt;</span>MULTIPLAYER
             </button>
             <button id="btn-continue-menu" class="fnaf-menu-btn hidden">
                 <span class="chevron">&gt;&gt;</span>CONTINUE
@@ -824,6 +892,35 @@
         </div>
         <span>© 2011 JUPITER INCIDENT ARCHIVE</span>
     </div>
+</div>
+
+<div id="multiplayer-screen" class="hidden">
+    <section class="multi-card" aria-labelledby="multi-title">
+        <h2 id="multi-title" class="multi-title">JUPITER MULTIPLAYER</h2>
+        <p class="multi-copy">Oda kur veya bir arkadaşının oda koduna katıl. İkiniz de aynı modu seçin.</p>
+        <div class="multi-modes" role="group" aria-label="Multiplayer mode">
+            <button class="multi-mode selected" data-mode="duel">1v1<br>CASEOH VS JOE</button>
+            <button class="multi-mode" data-mode="teams">2v2<br>TEAM BATTLE</button>
+            <button class="multi-mode" data-mode="keis">BATTLE WITH KEIS</button>
+        </div>
+        <div id="multi-team-info">1v1: CaseOh vs Joe Bart</div>
+        <div class="multi-room-row">
+            <input id="multi-room-code" aria-label="Room code" placeholder="ODA KODU" autocomplete="off" maxlength="32">
+        </div>
+        <div class="multi-actions">
+            <button id="multi-create" class="multi-action">ODA OLUŞTUR</button>
+            <button id="multi-join" class="multi-action secondary">KATIL</button>
+            <button id="multi-close" class="multi-action secondary">GERİ</button>
+        </div>
+        <div id="multi-status" role="status" aria-live="polite"></div>
+    </section>
+</div>
+<div id="multiplayer-result" class="hidden">
+    <section class="multi-card">
+        <h2 id="multi-result-title" class="multi-title">MATCH COMPLETE</h2>
+        <p id="multi-result-copy" class="multi-copy"></p>
+        <div class="multi-actions"><button id="multi-result-back" class="multi-action">ANA MENÜ</button></div>
+    </section>
 </div>
 
 <!-- 3D FPS HUD -->
@@ -1152,6 +1249,7 @@ const GameState = {
     BETRAYAL_CUTSCENE: 'BETRAYAL_CUTSCENE',
     ACT2_SHIP_AMBUSH: 'ACT2_SHIP_AMBUSH',
     JOE_BOSS: 'JOE_BOSS',
+    MULTIPLAYER: 'MULTIPLAYER',
     BAD_ENDING: 'BAD_ENDING',
     ENDING_CUTSCENE: 'ENDING_CUTSCENE',
     BLACKOUT: 'BLACKOUT'
@@ -1161,6 +1259,7 @@ let currentState = GameState.MENU;
 let stats = { kills: 0, shots: 0, reloads: 0 };
 let joeBossHP = 100;
 let badEndingStarted = false;
+let multiplayer = null;
 
 // Player physics & weapon state
 const player = {
@@ -1638,6 +1737,7 @@ let weaponRecoil = 0;
 let keisEnemies = [];
 let bullets = [];
 let particles = [];
+let nextKeisId = 0;
 
 function createKeisMesh() {
     const keyGroup = new THREE.Group();
@@ -1688,6 +1788,7 @@ function spawnKeis(x, y, z, isShipAmbush = false) {
     labelsContainer.appendChild(chantEl);
 
     keisEnemies.push({
+        id: nextKeisId++,
         mesh,
         chantEl,
         hp: 2,
@@ -1747,7 +1848,9 @@ function updateHUD() {
     document.getElementById('hud-ammo-text').textContent = player.reloading
         ? 'RELOADING!'
         : `SHELLS (${player.ammo}/${player.maxAmmo})`;
-    document.getElementById('hud-keis-text').textContent = `KEIS: ${keisEnemies.length}`;
+    document.getElementById('hud-keis-text').textContent = multiplayer && multiplayer.mode !== 'keis'
+        ? `TEAM: ${multiplayer.localIndex < (multiplayer.mode === 'teams' ? 2 : 1) ? 'A' : 'B'}`
+        : `KEIS: ${keisEnemies.length}`;
 
     const pipsContainer = document.getElementById('hud-ammo-pips');
     pipsContainer.innerHTML = '';
@@ -1768,7 +1871,8 @@ function fireWeapon() {
         currentState !== GameState.ACT1_SURFACE &&
         currentState !== GameState.RETURN_TO_SHIP &&
         currentState !== GameState.ACT2_SHIP_AMBUSH &&
-        currentState !== GameState.JOE_BOSS
+        currentState !== GameState.JOE_BOSS &&
+        currentState !== GameState.MULTIPLAYER
     ) return;
 
     if (player.reloading) return;
@@ -1798,6 +1902,16 @@ function fireWeapon() {
     tracer.position.copy(startPos);
     scene.add(tracer);
     bullets.push({ mesh: tracer, dir, speed: 95, life: 0.7 });
+
+    if (currentState === GameState.MULTIPLAYER) {
+        submitMultiplayerShot(dir);
+        if (player.ammo === 0) {
+            setTimeout(() => {
+                if (player.ammo === 0 && !player.reloading) startReload();
+            }, 250);
+        }
+        return;
+    }
 
     if (currentState === GameState.QUEST) { questShoot(dir); return; }
 
@@ -2286,7 +2400,8 @@ renderer.domElement.addEventListener('mousedown', (e) => {
         currentState === GameState.ACT1_SURFACE ||
         currentState === GameState.RETURN_TO_SHIP ||
         currentState === GameState.ACT2_SHIP_AMBUSH ||
-        currentState === GameState.JOE_BOSS
+        currentState === GameState.JOE_BOSS ||
+        currentState === GameState.MULTIPLAYER
     ) {
         if (!isPointerLocked) {
             requestPointerLockSafe();
@@ -2309,7 +2424,8 @@ window.addEventListener('mousemove', (e) => {
         currentState !== GameState.ACT1_SURFACE &&
         currentState !== GameState.RETURN_TO_SHIP &&
         currentState !== GameState.ACT2_SHIP_AMBUSH &&
-        currentState !== GameState.JOE_BOSS
+        currentState !== GameState.JOE_BOSS &&
+        currentState !== GameState.MULTIPLAYER
     ) return;
 
     const sensitivity = 0.0024;
@@ -2329,7 +2445,10 @@ window.addEventListener('keydown', (e) => {
     if (e.code === 'KeyR') {
         startReload();
     }
-    if (e.code === 'Space' && player.canJump) {
+    if (e.code === 'Space' && player.canJump && currentState === GameState.MULTIPLAYER) {
+        player.vel.y = 8.5;
+        player.canJump = false;
+    } else if (e.code === 'Space' && player.canJump) {
         player.vel.y = 8.5;
         player.canJump = false;
     }
@@ -2397,7 +2516,7 @@ if (sprintButton) {
     sprintButton.addEventListener('touchcancel', releaseSprint, { passive: false });
 }
 bindHoldButton(document.getElementById('btn-touch-jump'), () => {
-    if (player.canJump && [GameState.QUEST, GameState.ACT1_SURFACE, GameState.RETURN_TO_SHIP, GameState.ACT2_SHIP_AMBUSH, GameState.JOE_BOSS].includes(currentState)) {
+    if (player.canJump && [GameState.QUEST, GameState.ACT1_SURFACE, GameState.RETURN_TO_SHIP, GameState.ACT2_SHIP_AMBUSH, GameState.JOE_BOSS, GameState.MULTIPLAYER].includes(currentState)) {
         player.vel.y = 8.5;
         player.canJump = false;
     }
@@ -2407,7 +2526,7 @@ bindHoldButton(document.getElementById('btn-touch-jump'), () => {
 let activeLookPointer = null;
 renderer.domElement.addEventListener('pointerdown', (e) => {
     if (e.pointerType !== 'touch') return;
-    if (![GameState.QUEST, GameState.ACT1_SURFACE, GameState.RETURN_TO_SHIP, GameState.ACT2_SHIP_AMBUSH, GameState.JOE_BOSS].includes(currentState)) return;
+    if (![GameState.QUEST, GameState.ACT1_SURFACE, GameState.RETURN_TO_SHIP, GameState.ACT2_SHIP_AMBUSH, GameState.JOE_BOSS, GameState.MULTIPLAYER].includes(currentState)) return;
     if (e.clientX < window.innerWidth * 0.38) return;
     activeLookPointer = e.pointerId;
     prevMouse = { x: e.clientX, y: e.clientY };
@@ -2457,6 +2576,565 @@ function refreshContinueButtons() {
     if (checkpoint) b.innerHTML = '<span class="chevron">&gt;&gt;</span>CONTINUE (' + CP_NAMES[checkpoint] + ')';
     document.getElementById('btn-continue').textContent = checkpoint ? 'CONTINUE: ' + CP_NAMES[checkpoint] : 'CONTINUE FROM SAVE';
 }
+
+const MULTI_MODE_INFO = {
+    duel: { players: 2, label: '1v1: CaseOh vs Joe Bart', characters: ['caseoh', 'joe'] },
+    teams: { players: 4, label: 'Takım A: CaseOh + Mateo Oalgo | Takım B: Joe Bart + iShowSpeed', characters: ['caseoh', 'mateo', 'joe', 'speed'] },
+    keis: { players: 2, label: 'Co-op: CaseOh + Mateo Oalgo, Keis sürüsüne karşı', characters: ['caseoh', 'mateo'] }
+};
+let selectedMultiMode = 'duel';
+let multiSyncTimer = 0;
+let multiKeisTimer = 0;
+const multiScreen = document.getElementById('multiplayer-screen');
+const multiStatus = document.getElementById('multi-status');
+
+function setMultiStatus(text, isError = false) {
+    multiStatus.textContent = text;
+    multiStatus.style.color = isError ? '#fca5a5' : '#fde68a';
+}
+
+function sendMulti(conn, message) {
+    if (conn && conn.open) conn.send(message);
+}
+
+function broadcastMulti(message) {
+    if (!multiplayer || !multiplayer.host) return;
+    multiplayer.connections.forEach(conn => sendMulti(conn, message));
+}
+
+function multiPlayerRecord(index, id) {
+    const mode = multiplayer.mode;
+    const info = MULTI_MODE_INFO[mode];
+    const positions = mode === 'teams'
+        ? [[-5, 2.2, 12], [5, 2.2, 12], [-5, 2.2, -12], [5, 2.2, -12]]
+        : mode === 'duel'
+            ? [[0, 2.2, 12], [0, 2.2, -12]]
+            : [[-2.5, 2.2, 10], [2.5, 2.2, 10]];
+    const pos = positions[index];
+    return {
+        id,
+        index,
+        character: info.characters[index],
+        name: info.characters[index] === 'caseoh' ? 'CaseOh'
+            : info.characters[index] === 'mateo' ? 'Mateo Oalgo'
+                : info.characters[index] === 'speed' ? 'iShowSpeed' : 'Joe Bart',
+        team: mode === 'teams' ? (index < 2 ? 0 : 1) : index,
+        pos: [...pos],
+        yaw: mode === 'keis' || index < (mode === 'teams' ? 2 : 1) ? 0 : Math.PI,
+        pitch: 0,
+        hp: 100,
+        alive: true
+    };
+}
+
+function setMultiMode(mode) {
+    selectedMultiMode = mode;
+    document.querySelectorAll('.multi-mode').forEach(button => {
+        button.classList.toggle('selected', button.dataset.mode === mode);
+    });
+    document.getElementById('multi-team-info').textContent = MULTI_MODE_INFO[mode].label;
+    setMultiStatus('');
+}
+
+function showMultiLobby() {
+    document.getElementById('title-screen').classList.remove('hidden');
+    multiScreen.classList.remove('hidden');
+    setMultiStatus('Modu seç, oda kur veya oda koduyla katıl.');
+}
+
+function updateMultiLobby(count) {
+    if (!multiplayer) return;
+    const needed = MULTI_MODE_INFO[multiplayer.mode].players;
+    const text = `${MULTI_MODE_INFO[multiplayer.mode].label} — Oyuncular: ${count}/${needed}`;
+    setMultiStatus(text);
+    broadcastMulti({ type: 'lobby', count, needed });
+    if (count === needed && !multiplayer.started) {
+        startMultiMatch(true);
+    }
+}
+
+function createMultiRoom() {
+    if (!window.Peer) {
+        setMultiStatus('PeerJS yüklenemedi. İnternet bağlantısını kontrol edip sayfayı yenile.', true);
+        return;
+    }
+    if (multiplayer) closeMultiSession();
+    const roomCode = `jupiter-${Math.random().toString(36).slice(2, 10)}`;
+    const peer = new Peer(roomCode);
+    multiplayer = {
+        host: true, peer, mode: selectedMultiMode, roomCode,
+        connections: new Map(), players: [], localIndex: 0,
+        started: false, ended: false, nextPlayerIndex: 1
+    };
+    peer.on('open', id => {
+        if (!multiplayer || multiplayer.peer !== peer) return;
+        const code = id.replace(/^jupiter-/, '');
+        document.getElementById('multi-room-code').value = code;
+        multiplayer.players = [multiPlayerRecord(0, id)];
+        setMultiStatus(`Oda hazır: ${code} — Arkadaşların katılınca maç başlayacak.`);
+    });
+    peer.on('connection', conn => {
+        if (!multiplayer || multiplayer.peer !== peer) return conn.close();
+        conn.on('data', message => handleHostMultiMessage(conn, message));
+        conn.on('close', () => handleMultiDisconnect(conn));
+        conn.on('error', () => handleMultiDisconnect(conn));
+        multiplayer.connections.set(conn.peer, conn);
+    });
+    peer.on('error', error => {
+        if (!multiplayer || multiplayer.peer !== peer) return;
+        setMultiStatus(`Bağlantı hatası: ${error.type || error.message || 'oda açılamadı'}`, true);
+    });
+}
+
+function joinMultiRoom() {
+    if (!window.Peer) {
+        setMultiStatus('PeerJS yüklenemedi. İnternet bağlantısını kontrol edip sayfayı yenile.', true);
+        return;
+    }
+    const roomCode = document.getElementById('multi-room-code').value.trim().toLowerCase();
+    if (!/^[a-z0-9-]{4,32}$/.test(roomCode)) {
+        setMultiStatus('Geçerli oda kodu gir.', true);
+        return;
+    }
+    if (multiplayer) closeMultiSession();
+    const peer = new Peer();
+    multiplayer = {
+        host: false, peer, mode: selectedMultiMode, roomCode: `jupiter-${roomCode}`,
+        connections: new Map(), players: [], localIndex: -1,
+        started: false, ended: false
+    };
+    setMultiStatus('Odaya bağlanılıyor...');
+    peer.on('open', () => {
+        if (!multiplayer || multiplayer.peer !== peer) return;
+        const conn = peer.connect(`jupiter-${roomCode}`, { reliable: true });
+        multiplayer.hostConnection = conn;
+        multiplayer.connections.set(conn.peer, conn);
+        conn.on('open', () => sendMulti(conn, { type: 'join', mode: selectedMultiMode }));
+        conn.on('data', handleGuestMultiMessage);
+        conn.on('close', () => handleMultiDisconnect(conn));
+        conn.on('error', error => setMultiStatus(`Bağlantı hatası: ${error.message}`, true));
+    });
+    peer.on('error', error => setMultiStatus(`Odaya bağlanılamadı: ${error.type || error.message}`, true));
+}
+
+function handleHostMultiMessage(conn, message) {
+    if (!multiplayer || !multiplayer.host || !message) return;
+    if (message.type === 'join') {
+        if (multiplayer.started || message.mode !== multiplayer.mode) {
+            sendMulti(conn, { type: 'reject', reason: multiplayer.started ? 'Oda dolu.' : 'Seçilen mod oda sahibiyle aynı değil.' });
+            conn.close();
+            return;
+        }
+        const index = multiplayer.players.length;
+        if (index >= MULTI_MODE_INFO[multiplayer.mode].players) {
+            sendMulti(conn, { type: 'reject', reason: 'Oda dolu.' });
+            conn.close();
+            return;
+        }
+        multiplayer.players[index] = multiPlayerRecord(index, conn.peer);
+        sendMulti(conn, { type: 'assigned', index, mode: multiplayer.mode });
+        updateMultiLobby(multiplayer.players.length);
+        return;
+    }
+    const index = multiplayer.players.findIndex(item => item && item.id === conn.peer);
+    if (index < 1) return;
+    if (message.type === 'state' && multiplayer.started) {
+        const p = multiplayer.players[index];
+        if (Array.isArray(message.pos) && message.pos.length === 3 && message.pos.every(Number.isFinite)) {
+            p.pos = message.pos.map(value => Math.max(-40, Math.min(40, value)));
+        }
+        if (Number.isFinite(message.yaw)) p.yaw = message.yaw;
+        if (Number.isFinite(message.pitch)) p.pitch = Math.max(-1.4, Math.min(1.4, message.pitch));
+    } else if (message.type === 'shot' && multiplayer.started && Array.isArray(message.dir)) {
+        const dir = new THREE.Vector3(...message.dir);
+        if (dir.lengthSq() > 0.9 && dir.lengthSq() < 1.1) applyMultiShot(index, dir.normalize());
+    } else if (message.type === 'keis-hit' && multiplayer.started && multiplayer.mode === 'keis' && Number.isInteger(message.enemy)) {
+        damageMultiKeis(message.enemy);
+    }
+}
+
+function handleGuestMultiMessage(message) {
+    if (!multiplayer || multiplayer.host || !message) return;
+    if (message.type === 'assigned') {
+        multiplayer.localIndex = message.index;
+        multiplayer.mode = message.mode;
+        const info = MULTI_MODE_INFO[multiplayer.mode];
+        setMultiStatus(`Katıldın: ${info.label} — Maç için diğer oyuncular bekleniyor.`);
+    } else if (message.type === 'lobby') {
+        setMultiStatus(`Oyuncular: ${message.count}/${message.needed} — diğer oyuncular bekleniyor.`);
+    } else if (message.type === 'reject') {
+        multiplayer.rejected = true;
+        setMultiStatus(message.reason || 'Odaya katılamadın.', true);
+    } else if (message.type === 'start') {
+        multiplayer.localIndex = message.localIndex;
+        multiplayer.mode = message.mode;
+        startMultiMatch(false, message.players);
+    } else if (message.type === 'world' && multiplayer.started) {
+        applyMultiWorld(message);
+    } else if (message.type === 'result') {
+        finishMultiMatch(message.title, message.text, false);
+    }
+}
+
+function handleMultiDisconnect(conn) {
+    if (!multiplayer) return;
+    multiplayer.connections.delete(conn.peer);
+    if (multiplayer.started && !multiplayer.ended) {
+        finishMultiMatch('CONNECTION LOST', 'A player disconnected. Return to the menu and create a new room.', multiplayer.host);
+    } else if (multiplayer.host) {
+        const remainingIds = multiplayer.players
+            .slice(1)
+            .filter(record => record && record.id !== conn.peer && multiplayer.connections.has(record.id))
+            .map(record => record.id);
+        multiplayer.players = [multiPlayerRecord(0, multiplayer.peer.id)];
+        remainingIds.forEach((id, offset) => {
+            const index = offset + 1;
+            multiplayer.players.push(multiPlayerRecord(index, id));
+            sendMulti(multiplayer.connections.get(id), { type: 'assigned', index, mode: multiplayer.mode });
+        });
+        updateMultiLobby(multiplayer.players.length);
+    } else if (!multiplayer.rejected) {
+        setMultiStatus('Oda bağlantısı kapandı.', true);
+    }
+}
+
+function startMultiMatch(isHost, players = null) {
+    if (!multiplayer || multiplayer.started) return;
+    if (players) multiplayer.players = players;
+    multiplayer.started = true;
+    multiplayer.ended = false;
+    multiplayer.host = isHost;
+    multiplayer.syncElapsed = 0;
+    multiplayer.worldElapsed = 0;
+    audio.stopFnafAmbience();
+    clearAllKeis();
+    clearFriendlyKeis();
+    resetCrewPositions();
+    document.getElementById('title-screen').classList.add('hidden');
+    multiScreen.classList.add('hidden');
+    document.getElementById('multiplayer-result').classList.add('hidden');
+    document.getElementById('fps-hud').classList.remove('hidden');
+    document.querySelector('.hud-top-left').style.display = '';
+    document.getElementById('touch-ui').classList.add('active');
+    document.getElementById('btn-multi-leave').classList.remove('hidden');
+    document.getElementById('objective-banner').textContent = multiplayer.mode === 'keis'
+        ? 'TEAM UP: DEFEAT THE KEIS!'
+        : multiplayer.mode === 'teams' ? 'ELIMINATE THE OTHER TEAM!' : 'CASEOH VS JOE BART';
+    document.getElementById('pointer-hint').textContent = 'Click to lock mouse • WASD Move • Click Shoot • R Reload';
+    scene.background = new THREE.Color(0x2b1206);
+    scene.fog.color.setHex(0x3a1808);
+    scene.fog.density = 0.011;
+    hemiLight.intensity = 1.1;
+    sunLight.intensity = 1.4;
+    menuSecurityLight.intensity = 0;
+    menuKeisGroup.visible = false;
+    waypointBeacon.visible = false;
+    if (questProps) questProps.group.visible = false;
+    keisCrate.visible = false;
+    stats = { kills: 0, shots: 0, reloads: 0 };
+    player.hp = 100;
+    player.maxHp = 100;
+    player.ammo = player.maxAmmo;
+    player.reloading = false;
+    player.vel.set(0, 0, 0);
+    const me = multiplayer.players[multiplayer.localIndex];
+    player.pos.fromArray(me.pos);
+    player.yaw = me.yaw;
+    player.pitch = me.pitch;
+    player.canJump = true;
+    multiplayer.players.forEach((record, index) => {
+        const actor = crew[record.character];
+        if (!actor) return;
+        actor.mesh.visible = index !== multiplayer.localIndex;
+        actor.alive = true;
+        actor.labelEl.style.display = index === multiplayer.localIndex ? 'none' : 'block';
+        actor.mesh.position.set(record.pos[0], 0, record.pos[2]);
+        actor.mesh.rotation.y = record.yaw;
+    });
+    Object.keys(crew).forEach(key => {
+        if (!multiplayer.players.some(record => record.character === key)) {
+            crew[key].mesh.visible = false;
+            crew[key].labelEl.style.display = 'none';
+        }
+    });
+    weaponGroup.visible = true;
+    currentState = GameState.MULTIPLAYER;
+    if (multiplayer.mode === 'keis' && multiplayer.host) {
+        [[-8, 5, -4], [8, 6, -6], [0, 8, -14], [-12, 4, 4], [12, 5, 4], [0, 6, 8]].forEach(pos => spawnKeis(...pos));
+    }
+    updateHUD();
+    if (multiplayer.host) {
+        multiplayer.players.slice(1).forEach(record => {
+            const conn = multiplayer.connections.get(record.id);
+            sendMulti(conn, { type: 'start', mode: multiplayer.mode, localIndex: record.index, players: multiplayer.players });
+        });
+    }
+    requestPointerLockSafe();
+}
+
+function applyMultiWorld(message) {
+    if (!multiplayer || multiplayer.host) return;
+    if (Array.isArray(message.players)) {
+        message.players.forEach(record => {
+            const current = multiplayer.players[record.index];
+            if (!current) return;
+            Object.assign(current, record);
+            if (record.index === multiplayer.localIndex) {
+                player.hp = record.hp;
+                player.maxHp = 100;
+                if (!record.alive) player.hp = 0;
+            } else {
+                const actor = crew[record.character];
+                if (!actor) return;
+                actor.mesh.position.set(record.pos[0], 0, record.pos[2]);
+                actor.mesh.rotation.y = record.yaw;
+                actor.alive = record.alive;
+                actor.mesh.visible = record.alive;
+                actor.labelEl.style.display = record.alive ? 'block' : 'none';
+            }
+        });
+        updateHUD();
+    }
+    if (Array.isArray(message.enemies)) {
+        const activeIds = new Set(message.enemies.map(enemy => enemy.id));
+        keisEnemies = keisEnemies.filter(enemy => {
+            if (activeIds.has(enemy.id)) return true;
+            scene.remove(enemy.mesh);
+            enemy.chantEl.remove();
+            return false;
+        });
+        message.enemies.forEach(snapshot => {
+            let enemy = keisEnemies.find(item => item.id === snapshot.id);
+            if (!enemy) {
+                spawnKeis(...snapshot.pos);
+                enemy = keisEnemies[keisEnemies.length - 1];
+                enemy.id = snapshot.id;
+            }
+            enemy.mesh.position.fromArray(snapshot.pos);
+            enemy.hp = snapshot.hp;
+        });
+        updateHUD();
+    }
+}
+
+function submitMultiplayerShot(direction) {
+    if (!multiplayer || !multiplayer.started || multiplayer.ended) return;
+    if (multiplayer.mode === 'keis') {
+        let nearest = -1;
+        let distance = 55;
+        keisEnemies.forEach((enemy, index) => {
+            const offset = enemy.mesh.position.clone().sub(camera.position);
+            const projection = offset.dot(direction);
+            if (projection <= 0 || projection >= distance) return;
+            const perpendicular = offset.sub(direction.clone().multiplyScalar(projection)).length();
+            if (perpendicular < 1.6) {
+                nearest = index;
+                distance = projection;
+            }
+        });
+        if (nearest >= 0) {
+            const enemyId = keisEnemies[nearest].id;
+            if (multiplayer.host) damageMultiKeis(enemyId);
+            else sendMulti(multiplayer.hostConnection, { type: 'keis-hit', enemy: enemyId });
+        }
+        return;
+    }
+    if (multiplayer.host) applyMultiShot(multiplayer.localIndex, direction);
+    else sendMulti(multiplayer.hostConnection, { type: 'shot', dir: direction.toArray() });
+}
+
+function applyMultiShot(shooterIndex, direction) {
+    if (!multiplayer || !multiplayer.host || multiplayer.ended) return;
+    const shooter = multiplayer.players[shooterIndex];
+    if (!shooter || !shooter.alive) return;
+    let target = null;
+    let closest = 60;
+    const origin = new THREE.Vector3(...shooter.pos);
+    multiplayer.players.forEach(candidate => {
+        const sameTeam = multiplayer.mode === 'teams' && candidate.team === shooter.team;
+        if (candidate.index === shooterIndex || !candidate.alive || sameTeam) return;
+        const point = new THREE.Vector3(candidate.pos[0], candidate.pos[1] + 1.2, candidate.pos[2]);
+        const offset = point.sub(origin);
+        const projection = offset.dot(direction);
+        if (projection <= 0 || projection >= closest) return;
+        const perpendicular = offset.sub(direction.clone().multiplyScalar(projection)).length();
+        if (perpendicular < 1.8) {
+            target = candidate;
+            closest = projection;
+        }
+    });
+    if (!target) return;
+    target.hp = Math.max(0, target.hp - 25);
+    target.alive = target.hp > 0;
+    if (target.index === 0) player.hp = target.hp;
+    if (!target.alive) {
+        crew[target.character].alive = false;
+        crew[target.character].mesh.visible = false;
+        crew[target.character].labelEl.style.display = 'none';
+    }
+    broadcastHostWorld();
+    checkMultiMatchResult();
+}
+
+function damageMultiKeis(id) {
+    if (!multiplayer || !multiplayer.host) return;
+    const index = keisEnemies.findIndex(enemy => enemy.id === id);
+    if (index < 0) return;
+    const enemy = keisEnemies[index];
+    enemy.hp--;
+    spawnExplosionParticles(enemy.mesh.position, 0xfef08a, 8);
+    if (enemy.hp <= 0) {
+        scene.remove(enemy.mesh);
+        enemy.chantEl.remove();
+        keisEnemies.splice(index, 1);
+        stats.kills++;
+    }
+    broadcastHostWorld();
+    checkMultiMatchResult();
+}
+
+function updateMultiKeis(dt) {
+    if (!multiplayer || !multiplayer.host || multiplayer.mode !== 'keis') return;
+    keisEnemies.forEach(enemy => {
+        enemy.phase += dt * 6;
+        enemy.mesh.rotation.y += dt * 4.5;
+        let target = null;
+        let shortest = Infinity;
+        multiplayer.players.forEach(record => {
+            if (!record.alive) return;
+            const distance = enemy.mesh.position.distanceTo(new THREE.Vector3(...record.pos));
+            if (distance < shortest) {
+                shortest = distance;
+                target = record;
+            }
+        });
+        if (!target) return;
+        if (shortest > 1.8) {
+            enemy.mesh.position.add(new THREE.Vector3(...target.pos).sub(enemy.mesh.position).normalize().multiplyScalar(enemy.speed * dt));
+        } else {
+            enemy.attackCooldown -= dt;
+            if (enemy.attackCooldown <= 0) {
+                enemy.attackCooldown = 0.85;
+                target.hp = Math.max(0, target.hp - 9);
+                target.alive = target.hp > 0;
+                if (target.index === multiplayer.localIndex) player.hp = target.hp;
+                if (!target.alive) {
+                    crew[target.character].alive = false;
+                    crew[target.character].mesh.visible = false;
+                    crew[target.character].labelEl.style.display = 'none';
+                }
+                updateHUD();
+                checkMultiMatchResult();
+            }
+        }
+        enemy.mesh.position.x = Math.max(-35, Math.min(35, enemy.mesh.position.x));
+        enemy.mesh.position.z = Math.max(-35, Math.min(35, enemy.mesh.position.z));
+    });
+}
+
+function checkMultiMatchResult() {
+    if (!multiplayer || !multiplayer.host || multiplayer.ended) return;
+    const alive = multiplayer.players.filter(record => record.alive);
+    if (multiplayer.mode === 'keis') {
+        if (!alive.length) finishMultiMatch('KEIS WIN', 'Keis ekibi herkesi alt etti.', true);
+        else if (!keisEnemies.length) finishMultiMatch('JUPITER SAVED', 'Keis sürüsünü birlikte yendiniz!', true);
+        return;
+    }
+    const livingTeams = new Set(alive.map(record => record.team));
+    if (livingTeams.size <= 1) {
+        const localTeam = multiplayer.players[multiplayer.localIndex].team;
+        const won = livingTeams.has(localTeam);
+        const winnerTeam = livingTeams.size ? [...livingTeams][0] : null;
+        finishMultiMatch(won ? 'VICTORY!' : 'DEFEAT', won ? 'Takımın kazandı!' : 'Rakip takım kazandı.', true, winnerTeam);
+    }
+}
+
+function broadcastHostWorld() {
+    if (!multiplayer || !multiplayer.host) return;
+    broadcastMulti({
+        type: 'world',
+        players: multiplayer.players,
+        enemies: multiplayer.mode === 'keis'
+            ? keisEnemies.map(enemy => ({ id: enemy.id, pos: enemy.mesh.position.toArray(), hp: enemy.hp }))
+            : []
+    });
+}
+
+function syncMultiPlayer(dt) {
+    if (!multiplayer || !multiplayer.started || multiplayer.ended) return;
+    const me = multiplayer.players[multiplayer.localIndex];
+    if (!me) return;
+    me.pos = player.pos.toArray();
+    me.yaw = player.yaw;
+    me.pitch = player.pitch;
+    if (multiplayer.host) {
+        me.hp = player.hp;
+        me.alive = player.hp > 0;
+        multiplayer.syncElapsed += dt;
+        multiplayer.worldElapsed += dt;
+        if (multiplayer.syncElapsed >= 0.08) {
+            multiplayer.syncElapsed = 0;
+            broadcastHostWorld();
+        }
+    } else {
+        multiplayer.syncElapsed += dt;
+        if (multiplayer.syncElapsed >= 0.05) {
+            multiplayer.syncElapsed = 0;
+            sendMulti(multiplayer.hostConnection, { type: 'state', pos: me.pos, yaw: me.yaw, pitch: me.pitch });
+        }
+    }
+    if (multiplayer.host && multiplayer.mode === 'keis') updateMultiKeis(dt);
+    multiplayer.players.forEach((record, index) => {
+        if (index === multiplayer.localIndex || !record) return;
+        const actor = crew[record.character];
+        if (!actor) return;
+        actor.mesh.position.set(record.pos[0], 0, record.pos[2]);
+        actor.mesh.rotation.y = record.yaw;
+        actor.alive = record.alive;
+        actor.mesh.visible = record.alive;
+        actor.labelEl.style.display = record.alive ? 'block' : 'none';
+    });
+    checkMultiMatchResult();
+}
+
+function finishMultiMatch(title, text, isHost, winnerTeam = null) {
+    if (!multiplayer || multiplayer.ended) return;
+    multiplayer.ended = true;
+    if (isHost) {
+        multiplayer.connections.forEach(conn => {
+            const recipient = multiplayer.players.find(record => record && record.id === conn.peer);
+            const won = winnerTeam !== null && recipient && recipient.team === winnerTeam;
+            sendMulti(conn, {
+                type: 'result',
+                title: winnerTeam === null ? title : won ? 'VICTORY!' : 'DEFEAT',
+                text: winnerTeam === null ? text : won ? 'Takımın kazandı!' : 'Rakip takım kazandı.'
+            });
+        });
+    }
+    document.getElementById('multi-result-title').textContent = title;
+    document.getElementById('multi-result-copy').textContent = text;
+    document.getElementById('multiplayer-result').classList.remove('hidden');
+    document.exitPointerLock?.();
+}
+
+function closeMultiSession() {
+    if (!multiplayer) return;
+    const session = multiplayer;
+    multiplayer = null;
+    session.connections.forEach(conn => conn.close());
+    session.peer?.destroy();
+    currentState = GameState.MENU;
+    document.getElementById('multiplayer-result').classList.add('hidden');
+    document.getElementById('multiplayer-screen').classList.add('hidden');
+    document.getElementById('fps-hud').classList.add('hidden');
+    document.getElementById('touch-ui').classList.remove('active');
+    document.getElementById('btn-multi-leave').classList.add('hidden');
+    document.getElementById('title-screen').classList.remove('hidden');
+    document.querySelector('.hud-top-left').style.display = '';
+    clearAllKeis();
+    resetCrewPositions();
+}
+
 function saveCheckpoint(name) {
     checkpoint = name;
     try { localStorage.setItem('jupiterSave', name); } catch (e) {}
@@ -2847,6 +3525,23 @@ document.getElementById('btn-continue-menu').addEventListener('click', () => loa
 document.getElementById('btn-continue').addEventListener('click', () => loadCheckpoint(checkpoint));
 refreshContinueButtons();
 
+// Multiplayer Lobby Controls
+document.querySelectorAll('.multi-mode').forEach(button => {
+    button.addEventListener('click', () => setMultiMode(button.dataset.mode));
+});
+document.getElementById('btn-multiplayer').addEventListener('click', showMultiLobby);
+document.getElementById('multi-create').addEventListener('click', createMultiRoom);
+document.getElementById('multi-join').addEventListener('click', joinMultiRoom);
+document.getElementById('multi-close').addEventListener('click', () => {
+    if (multiplayer) closeMultiSession();
+    else multiScreen.classList.add('hidden');
+});
+document.getElementById('btn-multi-leave').addEventListener('click', closeMultiSession);
+document.getElementById('multi-result-back').addEventListener('click', closeMultiSession);
+document.getElementById('multi-room-code').addEventListener('keydown', event => {
+    if (event.key === 'Enter') joinMultiRoom();
+});
+
 // UI Buttons
 document.getElementById('btn-start-game').addEventListener('click', () => {
     audio.init();
@@ -3229,7 +3924,7 @@ function updateEnemiesAndProjectiles(dt, elapsed) {
             if (Math.random() < 0.004) {
                 audio.playKeisChant();
             }
-        } else {
+        } else if (currentState !== GameState.MULTIPLAYER) {
             // Hovering during cutscene
             k.mesh.position.y += Math.sin(k.phase) * 0.02;
         }
@@ -3336,11 +4031,13 @@ function animate() {
         currentState === GameState.ACT1_SURFACE ||
         currentState === GameState.RETURN_TO_SHIP ||
         currentState === GameState.ACT2_SHIP_AMBUSH ||
-        currentState === GameState.JOE_BOSS
+        currentState === GameState.JOE_BOSS ||
+        currentState === GameState.MULTIPLAYER
     ) {
         weaponGroup.visible = currentState !== GameState.QUEST || (quest && quest.step >= 7);
         updateFPSPlayer(dt);
         if (currentState === GameState.QUEST) questTick(dt, elapsed);
+        if (currentState === GameState.MULTIPLAYER) syncMultiPlayer(dt);
     } else {
         weaponGroup.visible = false;
     }
