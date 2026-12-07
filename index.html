@@ -3101,7 +3101,7 @@ function startMultiMatch(isHost, players = null) {
         actor.alive = true;
         actor.labelEl.style.display = index === multiplayer.localIndex ? 'none' : 'block';
         actor.mesh.position.set(record.pos[0], 0, record.pos[2]);
-        actor.mesh.rotation.y = record.yaw;
+        actor.mesh.rotation.y = record.yaw + Math.PI;
     });
     Object.keys(crew).forEach(key => {
         if (!multiplayer.players.some(record => record.character === key)) {
@@ -3133,7 +3133,7 @@ function applyMultiWorld(message) {
                 const actor = crew[record.character];
                 if (!actor) return;
                 actor.mesh.position.set(record.pos[0], 0, record.pos[2]);
-                actor.mesh.rotation.y = record.yaw;
+                actor.mesh.rotation.y = record.yaw + Math.PI;
                 actor.alive = record.alive;
                 actor.mesh.visible = record.alive;
                 actor.labelEl.style.display = record.alive ? 'block' : 'none';
@@ -3335,7 +3335,7 @@ function syncMultiPlayer(dt) {
         const actor = crew[record.character];
         if (!actor) return;
         actor.mesh.position.set(record.pos[0], 0, record.pos[2]);
-        actor.mesh.rotation.y = record.yaw;
+        actor.mesh.rotation.y = record.yaw + Math.PI;
         actor.alive = record.alive;
         actor.mesh.visible = record.alive;
         actor.labelEl.style.display = record.alive ? 'block' : 'none';
