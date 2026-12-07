@@ -5,7 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>2011 Jupiter Incident: CaseOh (3D)</title>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-    <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
     <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet">
     <style>
         * {
@@ -808,6 +807,18 @@
         .multi-action.secondary { background: #171827; border-color: #64748b; }
         .multi-action:disabled { opacity: .45; cursor: not-allowed; }
         .multi-room-row { display: flex; gap: 8px; margin-top: 14px; }
+        #multi-server-url {
+            width: 100%;
+            margin-top: 10px;
+            padding: 11px 12px;
+            color: #fff;
+            background: #080a12;
+            border: 1px solid #64748b;
+            border-radius: 6px;
+            font: 11px 'Rajdhani', sans-serif;
+        }
+        #multi-server-label { display: block; margin-top: 15px; color: #ffb703; font: 9px 'Press Start 2P', monospace; }
+        .multi-server-hint { display: block; margin-top: 5px; color: #94a3b8; font-size: 13px; }
         #multi-room-code {
             flex: 1;
             min-width: 0;
@@ -904,13 +915,16 @@
 <div id="multiplayer-screen" class="hidden">
     <section class="multi-card" aria-labelledby="multi-title">
         <h2 id="multi-title" class="multi-title">JUPITER MULTIPLAYER</h2>
-        <p class="multi-copy">Oda kur veya bir arkadaşının oda koduna katıl. İkiniz de aynı modu seçin.</p>
+        <p class="multi-copy">WebSocket sunucuna bağlan, oda kur veya oda koduyla katıl. İkiniz de aynı modu seçin.</p>
         <div class="multi-modes" role="group" aria-label="Multiplayer mode">
             <button class="multi-mode selected" data-mode="duel">1v1<br>CASEOH VS JOE</button>
             <button class="multi-mode" data-mode="teams">2v2<br>TEAM BATTLE</button>
             <button class="multi-mode" data-mode="keis">BATTLE WITH KEIS</button>
         </div>
         <div id="multi-team-info">1v1: CaseOh vs Joe Bart</div>
+        <label id="multi-server-label" for="multi-server-url">MULTIPLAYER SERVER (WSS)</label>
+        <input id="multi-server-url" type="url" inputmode="url" autocomplete="url" placeholder="wss://your-server.onrender.com/ws">
+        <small class="multi-server-hint">Render sunucunun adresi. Bir kez girince bu cihazda saklanır.</small>
         <div id="multi-lobby" class="hidden">
             <div id="multi-lobby-title">ROOM LOBBY</div>
             <ol id="multi-player-list"></ol>
@@ -2614,6 +2628,10 @@ function sendMulti(conn, message) {
 
 function broadcastMulti(message) {
     if (!multiplayer || !multiplayer.host) return;
+    if (multiplayer.transport === 'websocket') {
+        sendMulti(multiplayer.serverConnection, message);
+        return;
+    }
     multiplayer.connections.forEach(conn => sendMulti(conn, message));
 }
 
@@ -2708,51 +2726,42 @@ function updateMultiLobby(count) {
     broadcastMulti({ type: 'lobby', count, needed, players: multiplayer.players });
 }
 
-function createMultiRoom() {
-    if (!window.Peer) {
-        setMultiStatus('PeerJS yüklenemedi. İnternet bağlantısını kontrol edip sayfayı yenile.', true);
-        return;
+function getMultiServerUrl() {
+    const rawUrl = document.getElementById('multi-server-url').value.trim();
+    try {
+        const url = new URL(rawUrl);
+        const isLocal = ['localhost', '127.0.0.1'].includes(url.hostname);
+        if (url.protocol !== 'wss:' && !(isLocal && url.protocol === 'ws:')) {
+            throw new Error('GitHub Pages için wss:// adresi gerekir.');
+        }
+        try { localStorage.setItem('jupiterMultiplayerServer', url.href); } catch (error) {}
+        return url.href;
+    } catch (error) {
+        setMultiStatus(error.message || 'Render WebSocket sunucu adresini gir (wss://...).', true);
+        return null;
     }
+}
+
+function createMultiRoom() {
     if (multiplayer) closeMultiSession();
+    const serverUrl = getMultiServerUrl();
+    if (!serverUrl) return;
     multiScreen.classList.remove('hidden');
     document.getElementById('title-screen').classList.remove('hidden');
-    const roomCode = `jupiter-${Math.random().toString(36).slice(2, 12)}`;
-    const peer = new Peer(roomCode);
     multiplayer = {
-        host: true, peer, mode: selectedMultiMode, roomCode,
-        connections: new Map(), players: [], localIndex: 0,
-        started: false, ended: false, nextPlayerIndex: 1
+        transport: 'websocket', host: true, peer: null, playerId: null,
+        mode: selectedMultiMode, roomCode: null, connections: new Map(),
+        players: [], localIndex: 0, started: false, ended: false, closing: false
     };
-    peer.on('open', id => {
-        if (!multiplayer || multiplayer.peer !== peer) return;
-        const code = id.replace(/^jupiter-/, '');
-        document.getElementById('multi-room-code').value = code;
-        multiplayer.players = [multiPlayerRecord(0, id)];
-        setMultiSessionControls(true);
-        updateMultiLobby(1);
-        setMultiStatus(`Oda hazır (${code}). Kodu arkadaşlarınla paylaş; hepsi katılınca maçı başlat.`);
-    });
-    peer.on('connection', conn => {
-        if (!multiplayer || multiplayer.peer !== peer) return conn.close();
-        conn.on('data', message => handleHostMultiMessage(conn, message));
-        conn.on('close', () => handleMultiDisconnect(conn));
-        conn.on('error', () => handleMultiDisconnect(conn));
-        multiplayer.connections.set(conn.peer, conn);
-    });
-    peer.on('error', error => {
-        if (!multiplayer || multiplayer.peer !== peer) return;
-        const reason = error.type === 'unavailable-id'
-            ? 'Bu oda kodu kullanımda. Geri dönüp yeni oda oluştur.'
-            : (error.type || error.message || 'oda açılamadı');
-        setMultiStatus(`Bağlantı hatası: ${reason}`, true);
-    });
+    setMultiStatus('Oyun sunucusuna bağlanılıyor...');
+    renderMultiLobby([], MULTI_MODE_INFO[selectedMultiMode].players);
+    setMultiSessionControls(true);
+    connectMultiSocket('create', serverUrl);
 }
 
 function joinMultiRoom() {
-    if (!window.Peer) {
-        setMultiStatus('PeerJS yüklenemedi. İnternet bağlantısını kontrol edip sayfayı yenile.', true);
-        return;
-    }
+    const serverUrl = getMultiServerUrl();
+    if (!serverUrl) return;
     const roomCode = document.getElementById('multi-room-code').value.trim().toLowerCase();
     if (!/^[a-z0-9-]{4,32}$/.test(roomCode)) {
         setMultiStatus('Geçerli oda kodu gir.', true);
@@ -2761,41 +2770,168 @@ function joinMultiRoom() {
     if (multiplayer) closeMultiSession();
     multiScreen.classList.remove('hidden');
     document.getElementById('title-screen').classList.remove('hidden');
-    const peer = new Peer();
     multiplayer = {
-        host: false, peer, mode: selectedMultiMode, roomCode: `jupiter-${roomCode}`,
-        connections: new Map(), players: [], localIndex: -1,
-        started: false, ended: false
+        transport: 'websocket', host: false, peer: null, playerId: null,
+        mode: selectedMultiMode, roomCode, connections: new Map(),
+        players: [], localIndex: -1, started: false, ended: false, closing: false
     };
-    setMultiStatus('Odaya bağlanılıyor...');
+    setMultiStatus('Oyun sunucusuna bağlanılıyor...');
     renderMultiLobby([], MULTI_MODE_INFO[selectedMultiMode].players);
     setMultiSessionControls(false);
+    connectMultiSocket('join', serverUrl, roomCode);
+}
+
+function connectMultiSocket(action, serverUrl, roomCode = '') {
+    let socket;
+    try {
+        socket = new WebSocket(serverUrl);
+    } catch (error) {
+        multiplayer = null;
+        resetMultiLobby();
+        setMultiStatus(`Sunucu adresi geçersiz: ${error.message}`, true);
+        return;
+    }
+    const connection = {
+        peer: 'server',
+        open: false,
+        send(message) {
+            if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
+        },
+        close() { socket.close(); }
+    };
+    multiplayer.serverConnection = connection;
+    multiplayer.hostConnection = connection;
     const timeout = setTimeout(() => {
-        if (multiplayer && multiplayer.peer === peer && !multiplayer.started) {
-            setMultiStatus('Bağlantı zaman aşımına uğradı. Oda kodunu ve internet bağlantısını kontrol edip tekrar dene.', true);
+        if (multiplayer && multiplayer.serverConnection === connection && !connection.open) {
+            setMultiStatus('Sunucuya bağlanılamadı. WSS adresini, Render durumunu ve internet bağlantını kontrol et.', true);
         }
-    }, 15000);
+    }, 12000);
     multiplayer.connectTimeout = timeout;
-    peer.on('open', () => {
-        if (!multiplayer || multiplayer.peer !== peer) return;
-        const conn = peer.connect(`jupiter-${roomCode}`, { reliable: true });
-        multiplayer.hostConnection = conn;
-        multiplayer.connections.set(conn.peer, conn);
-        conn.on('open', () => {
-            clearTimeout(timeout);
-            sendMulti(conn, { type: 'join', mode: selectedMultiMode });
-        });
-        conn.on('data', handleGuestMultiMessage);
-        conn.on('close', () => handleMultiDisconnect(conn));
-        conn.on('error', error => setMultiStatus(`Bağlantı hatası: ${error.message}`, true));
-    });
-    peer.on('error', error => {
+    socket.addEventListener('open', () => {
+        if (!multiplayer || multiplayer.serverConnection !== connection) return;
+        connection.open = true;
         clearTimeout(timeout);
-        const reason = error.type === 'peer-unavailable'
-            ? 'Bu oda koduyla erişilebilir bir oda bulunamadı.'
-            : (error.type || error.message);
-        setMultiStatus(`Odaya bağlanılamadı: ${reason}`, true);
+        setMultiStatus(action === 'create' ? 'Oda hazırlanıyor...' : 'Odaya katılınıyor...');
+        connection.send(action === 'create'
+            ? { type: 'create', mode: multiplayer.mode }
+            : { type: 'join', mode: multiplayer.mode, roomCode });
     });
+    socket.addEventListener('message', event => {
+        if (!multiplayer || multiplayer.serverConnection !== connection) return;
+        let message;
+        try {
+            message = JSON.parse(event.data);
+        } catch (error) {
+            setMultiStatus('Sunucudan geçersiz yanıt alındı.', true);
+            return;
+        }
+        handleMultiServerMessage(connection, message);
+    });
+    socket.addEventListener('error', () => {
+        if (multiplayer && multiplayer.serverConnection === connection) {
+            setMultiStatus('WebSocket bağlantı hatası. Render URL ve sunucu durumunu kontrol et.', true);
+        }
+    });
+    socket.addEventListener('close', event => {
+        connection.open = false;
+        clearTimeout(timeout);
+        if (!multiplayer || multiplayer.serverConnection !== connection || multiplayer.closing) return;
+        if (!multiplayer.started && !multiplayer.playerId) return;
+        const reason = event.reason || 'Sunucu bağlantısı kapandı.';
+        if (multiplayer.started) {
+            finishMultiMatch('CONNECTION LOST', reason, multiplayer.host);
+        } else {
+            setMultiStatus(reason, true);
+            resetMultiLobby();
+        }
+    });
+}
+
+function applyServerLobby(message) {
+    if (!multiplayer || !Array.isArray(message.players)) return;
+    const previous = multiplayer.players;
+    multiplayer.players = message.players.map((entry, index) => {
+        const existing = previous.find(player => player && player.id === entry.id);
+        const record = existing || multiPlayerRecord(entry.index ?? index, entry.id);
+        const playerIndex = entry.index ?? index;
+        const info = MULTI_MODE_INFO[multiplayer.mode];
+        record.index = playerIndex;
+        record.character = info.characters[playerIndex];
+        record.name = record.character === 'caseoh' ? 'CaseOh'
+            : record.character === 'mateo' ? 'Mateo Oalgo'
+                : record.character === 'speed' ? 'iShowSpeed' : 'Joe Bart';
+        record.team = multiplayer.mode === 'teams' ? (playerIndex < 2 ? 0 : 1) : playerIndex;
+        if (entry.id === multiplayer.playerId) multiplayer.localIndex = playerIndex;
+        return record;
+    });
+    multiplayer.players.sort((a, b) => a.index - b.index);
+    if (multiplayer.host) {
+        renderMultiLobby(multiplayer.players, message.needed || MULTI_MODE_INFO[multiplayer.mode].players);
+        document.getElementById('multi-start').disabled =
+            multiplayer.players.length !== MULTI_MODE_INFO[multiplayer.mode].players || multiplayer.started;
+        setMultiStatus(`${MULTI_MODE_INFO[multiplayer.mode].label} — ${multiplayer.players.length}/${MULTI_MODE_INFO[multiplayer.mode].players} oyuncu bağlandı.`);
+    } else {
+        renderMultiLobby(multiplayer.players, message.needed || MULTI_MODE_INFO[multiplayer.mode].players);
+        setMultiStatus(multiplayer.players.length === MULTI_MODE_INFO[multiplayer.mode].players
+            ? 'Tüm oyuncular katıldı. Oda sahibi maçı başlatacak.'
+            : `Oyuncular: ${multiplayer.players.length}/${MULTI_MODE_INFO[multiplayer.mode].players} — diğer oyuncular bekleniyor.`);
+    }
+}
+
+function handleMultiServerMessage(connection, message) {
+    if (!multiplayer || !message) return;
+    if (message.type === 'created') {
+        multiplayer.playerId = message.playerId;
+        multiplayer.roomCode = message.roomCode;
+        multiplayer.localIndex = 0;
+        multiplayer.players = [multiPlayerRecord(0, message.playerId)];
+        document.getElementById('multi-room-code').value = message.roomCode;
+        setMultiSessionControls(true);
+        updateMultiLobby(1);
+        setMultiStatus(`Oda hazır (${message.roomCode}). Bu adres ve oda kodunu arkadaşlarınla paylaş.`);
+    } else if (message.type === 'joined') {
+        multiplayer.playerId = message.playerId;
+        multiplayer.roomCode = message.roomCode;
+        multiplayer.localIndex = message.index;
+        multiplayer.mode = message.mode;
+        document.getElementById('multi-room-code').value = message.roomCode;
+        setMultiSessionControls(false);
+        applyServerLobby({ players: message.players, needed: MULTI_MODE_INFO[message.mode].players });
+    } else if (message.type === 'peer-joined') {
+        if (!multiplayer.host) return;
+        const existing = multiplayer.players.find(player => player && player.id === message.playerId);
+        if (!existing) multiplayer.players.push(multiPlayerRecord(message.index, message.playerId));
+        multiplayer.players.sort((a, b) => a.index - b.index);
+        updateMultiLobby(multiplayer.players.length);
+    } else if (message.type === 'peer-left') {
+        if (multiplayer.started) {
+            finishMultiMatch('CONNECTION LOST', 'A player disconnected. Return to the menu and create a new room.', multiplayer.host);
+            return;
+        }
+        if (multiplayer.host) {
+            applyServerLobby({ players: message.players || [], needed: MULTI_MODE_INFO[multiplayer.mode].players });
+        } else {
+            applyServerLobby({ players: message.players || [], needed: MULTI_MODE_INFO[multiplayer.mode].players });
+        }
+    } else if (message.type === 'lobby') {
+        applyServerLobby(message);
+    } else if (message.type === 'match-started') {
+        if (multiplayer.host) {
+            applyServerLobby({ players: message.players, needed: MULTI_MODE_INFO[multiplayer.mode].players });
+            startMultiMatch(true);
+        }
+    } else if (message.type === 'host-left') {
+        finishMultiMatch('HOST LEFT', 'Oda sahibi bağlantıyı kapattı.', false);
+    } else if (message.type === 'relay') {
+        if (multiplayer.host) {
+            handleHostMultiMessage({ peer: message.senderId }, message.payload);
+        } else {
+            handleGuestMultiMessage(message.payload);
+        }
+    } else if (message.type === 'server-error') {
+        multiplayer.rejected = true;
+        setMultiStatus(message.message || 'Sunucu isteği başarısız oldu.', true);
+    }
 }
 
 function handleHostMultiMessage(conn, message) {
@@ -2817,7 +2953,8 @@ function handleHostMultiMessage(conn, message) {
         updateMultiLobby(multiplayer.players.length);
         return;
     }
-    const index = multiplayer.players.findIndex(item => item && item.id === conn.peer);
+    const senderId = message.senderId || conn.peer;
+    const index = multiplayer.players.findIndex(item => item && item.id === senderId);
     if (index < 1) return;
     if (message.type === 'state' && multiplayer.started) {
         const p = multiplayer.players[index];
@@ -2852,18 +2989,24 @@ function handleGuestMultiMessage(message) {
         multiplayer.rejected = true;
         setMultiStatus(message.reason || 'Odaya katılamadın.', true);
     } else if (message.type === 'start') {
-        multiplayer.localIndex = message.localIndex;
         multiplayer.mode = message.mode;
-        startMultiMatch(false, message.players);
+        applyServerLobby({ players: message.players, needed: MULTI_MODE_INFO[multiplayer.mode].players });
+        startMultiMatch(false);
     } else if (message.type === 'world' && multiplayer.started) {
         applyMultiWorld(message);
     } else if (message.type === 'result') {
-        finishMultiMatch(message.title, message.text, false);
+        const won = message.winnerTeam !== null &&
+            multiplayer.players[multiplayer.localIndex]?.team === message.winnerTeam;
+        finishMultiMatch(
+            message.winnerTeam === null ? message.title : won ? 'VICTORY!' : 'DEFEAT',
+            message.winnerTeam === null ? message.text : won ? 'Takımın kazandı!' : 'Rakip takım kazandı.',
+            false
+        );
     }
 }
 
 function handleMultiDisconnect(conn) {
-    if (!multiplayer) return;
+    if (!multiplayer || multiplayer.closing) return;
     multiplayer.connections.delete(conn.peer);
     if (multiplayer.started && !multiplayer.ended) {
         finishMultiMatch('CONNECTION LOST', 'A player disconnected. Return to the menu and create a new room.', multiplayer.host);
@@ -2950,12 +3093,6 @@ function startMultiMatch(isHost, players = null) {
         [[-8, 5, -4], [8, 6, -6], [0, 8, -14], [-12, 4, 4], [12, 5, 4], [0, 6, 8]].forEach(pos => spawnKeis(...pos));
     }
     updateHUD();
-    if (multiplayer.host) {
-        multiplayer.players.slice(1).forEach(record => {
-            const conn = multiplayer.connections.get(record.id);
-            sendMulti(conn, { type: 'start', mode: multiplayer.mode, localIndex: record.index, players: multiplayer.players });
-        });
-    }
     requestPointerLockSafe();
 }
 
@@ -3188,15 +3325,7 @@ function finishMultiMatch(title, text, isHost, winnerTeam = null) {
     if (!multiplayer || multiplayer.ended) return;
     multiplayer.ended = true;
     if (isHost) {
-        multiplayer.connections.forEach(conn => {
-            const recipient = multiplayer.players.find(record => record && record.id === conn.peer);
-            const won = winnerTeam !== null && recipient && recipient.team === winnerTeam;
-            sendMulti(conn, {
-                type: 'result',
-                title: winnerTeam === null ? title : won ? 'VICTORY!' : 'DEFEAT',
-                text: winnerTeam === null ? text : won ? 'Takımın kazandı!' : 'Rakip takım kazandı.'
-            });
-        });
+        broadcastMulti({ type: 'result', title, text, winnerTeam });
     }
     document.getElementById('multi-result-title').textContent = title;
     document.getElementById('multi-result-copy').textContent = text;
@@ -3207,10 +3336,14 @@ function finishMultiMatch(title, text, isHost, winnerTeam = null) {
 function closeMultiSession() {
     if (!multiplayer) return;
     const session = multiplayer;
+    session.closing = true;
     multiplayer = null;
     clearTimeout(session.connectTimeout);
+    if (session.serverConnection && session.serverConnection.open) {
+        session.serverConnection.send({ type: 'leave' });
+        session.serverConnection.close();
+    }
     session.connections.forEach(conn => conn.close());
-    session.peer?.destroy();
     currentState = GameState.MENU;
     document.getElementById('multiplayer-result').classList.add('hidden');
     document.getElementById('multiplayer-screen').classList.add('hidden');
@@ -3627,7 +3760,8 @@ document.getElementById('multi-start').addEventListener('click', () => {
         setMultiStatus('Maçı başlatmak için tüm oyuncuların katılmasını bekle.', true);
         return;
     }
-    startMultiMatch(true);
+    setMultiStatus('Sunucu maçı başlatıyor...');
+    sendMulti(multiplayer.serverConnection, { type: 'start' });
 });
 document.getElementById('multi-copy').addEventListener('click', async () => {
     const code = document.getElementById('multi-room-code').value;
@@ -3650,6 +3784,9 @@ document.getElementById('multi-result-back').addEventListener('click', closeMult
 document.getElementById('multi-room-code').addEventListener('keydown', event => {
     if (event.key === 'Enter') joinMultiRoom();
 });
+try {
+    document.getElementById('multi-server-url').value = localStorage.getItem('jupiterMultiplayerServer') || '';
+} catch (error) {}
 
 // UI Buttons
 document.getElementById('btn-start-game').addEventListener('click', () => {
