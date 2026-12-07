@@ -2,6 +2,12 @@
 
 A stylized 3D action-shooter and cutscene experience set on volcanic Jupiter in 2011, built as a self-contained single-file HTML5 Canvas 3D application with Web Audio synthesis, a spaceship boss ambush, and a dramatic final standoff.
 
+## Game Modes
+
+New Game:Singleplayer Campaign mode
+1v1:You play the ultimate fight between CaseOh and Joe Bartolozzi
+2v2:Your crew splits CaseOh and Mateo Oalgo teams up and fights Joe Bartolozzi and iShowSpeed
+
 ## Story Overview
 
 In **2011**, a crew wearing full planetary spacesuits—**CaseOh**, **iShowSpeed**, **Mateo Oalgo**, **KreekCraft**, and **Joe Bartolozzi**—lands on Jupiter unaware of the threat lurking in the atmosphere.
