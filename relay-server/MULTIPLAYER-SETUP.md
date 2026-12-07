@@ -1,0 +1,21 @@
+# Multiplayer server setup
+
+GitHub Pages serves the game files, but it cannot run the multiplayer server. Deploy this folder as a separate Node.js Web Service on Render.
+
+## Deploy on Render
+
+1. Push the `release v2.1` folder, including `server.js` and `package.json`, to GitHub.
+2. In Render, create a **New Web Service** connected to that repository.
+3. Set **Root Directory** to `release v2.1`.
+4. Set **Build Command** to `npm install` and **Start Command** to `npm start`.
+5. Deploy. Confirm the service health check responds with `{"status":"ok"}` at its `/health` URL.
+6. Copy the service hostname, for example `https://your-service.onrender.com`.
+7. Publish the game HTML on GitHub Pages. In **Multiplayer**, enter `wss://your-service.onrender.com/ws`, create a room, and share the Pages URL and room code.
+
+Every player must use the same WebSocket server address and select the same game mode. The server address is saved in that browser.
+
+## Run locally
+
+From this directory, run `npm install` and `npm start`. Open the game through a local web server and use `ws://localhost:3000/ws` as the multiplayer address.
+
+The server stores active rooms in memory. Restarting or redeploying it closes current matches and clears the room list.
