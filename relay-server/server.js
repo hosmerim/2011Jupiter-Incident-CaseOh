@@ -265,27 +265,6 @@ function handleMessage(socket, message) {
         return;
     }
 
-    if (message.type === 'voice-signal') {
-        if (!room.started) return reject(socket, 'Voice chat maç başladıktan sonra kullanılabilir.');
-        const targetId = typeof message.targetId === 'string' ? message.targetId : '';
-        const signal = message.signal;
-        const validDescription = signal?.kind === 'description' &&
-            ['offer', 'answer'].includes(signal.description?.type) &&
-            typeof signal.description.sdp === 'string';
-        const validCandidate = signal?.kind === 'candidate' &&
-            typeof signal.candidate?.candidate === 'string';
-        const target = room.players.get(targetId);
-        if (!target || targetId === socket.playerId || (!validDescription && !validCandidate)) {
-            return reject(socket, 'Geçersiz voice chat sinyali.');
-        }
-        send(target.socket, {
-            type: 'relay',
-            senderId: socket.playerId,
-            payload: { type: 'voice-signal', signal }
-        });
-        return;
-    }
-
     if (['state', 'shot', 'keis-hit'].includes(message.type)) {
         if (isHost || !room.started) return;
         relayToRoom(room, socket.playerId, message);
