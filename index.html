@@ -959,7 +959,7 @@
     <div class="hud-top-left">
         <div class="hud-box">
             <div class="hud-row">
-                <span>CASEOH ARMOR</span>
+                <span id="hud-hp-label">CASEOH ARMOR</span>
                 <span id="hud-hp-val">100%</span>
             </div>
             <div class="hp-track">
@@ -3102,6 +3102,7 @@ function startMultiMatch(isHost, players = null) {
     multiScreen.classList.add('hidden');
     document.getElementById('multiplayer-result').classList.add('hidden');
     document.getElementById('fps-hud').classList.remove('hidden');
+    document.getElementById('hud-hp-label').classList.add('hidden');
     document.querySelector('.hud-top-left').style.display = '';
     document.getElementById('touch-ui').classList.add('active');
     document.getElementById('btn-multi-leave').classList.remove('hidden');
@@ -3273,7 +3274,10 @@ function applyMultiShot(shooterIndex, direction) {
     if (!target) return;
     target.hp = Math.max(0, target.hp - 25);
     target.alive = target.hp > 0;
-    if (target.index === 0) player.hp = target.hp;
+    if (target.index === 0) {
+        player.hp = target.hp;
+        updateHUD();
+    }
     if (!target.alive) {
         crew[target.character].alive = false;
         crew[target.character].mesh.visible = false;
@@ -3348,6 +3352,10 @@ function checkMultiMatchResult() {
         return;
     }
     const livingTeams = new Set(alive.map(record => record.team));
+    if (livingTeams.size === 0) {
+        finishMultiMatch('DRAW', 'All players were eliminated at the same time. The match is a draw.', true);
+        return;
+    }
     if (livingTeams.size <= 1) {
         const localTeam = multiplayer.players[multiplayer.localIndex].team;
         const won = livingTeams.has(localTeam);
@@ -3469,6 +3477,7 @@ function closeMultiSession() {
     document.getElementById('btn-multi-leave').classList.add('hidden');
     document.getElementById('title-screen').classList.remove('hidden');
     document.querySelector('.hud-top-left').style.display = '';
+    document.getElementById('hud-hp-label').classList.remove('hidden');
     clearAllKeis();
     resetCrewPositions();
     resetMultiLobby();
