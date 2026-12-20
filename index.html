@@ -84,13 +84,6 @@
             color: #09090b;
         }
 
-        .voice-chat-status {
-            align-self: center;
-            color: #fde68a;
-            font: 9px 'Press Start 2P', monospace;
-            text-shadow: 0 0 8px #000;
-        }
-
         /* Title Screen */
         #title-screen {
             position: fixed;
@@ -707,7 +700,6 @@
             .t-act { width: clamp(48px, 14vw, 68px); height: clamp(48px, 14vw, 68px); font-size: 8px; touch-action: none; }
             #top-bar { top: max(8px, env(safe-area-inset-top)); right: 8px; gap: 5px; }
             .util-btn { font-size: 8px; padding: 7px 8px; }
-            .voice-chat-status { display: none; }
             .hud-top-left { top: 8px; left: 8px; gap: 5px; }
             .hud-box { min-width: 0; width: min(42vw, 220px); padding: 7px; }
             .hud-row { font-size: 7px; }
@@ -864,8 +856,6 @@
 <!-- Top Utility Buttons -->
 <div id="top-bar">
     <button id="btn-multi-leave" class="util-btn hidden">LEAVE MATCH</button>
-    <button id="btn-voice-chat" class="util-btn hidden" type="button">VOICE: OFF</button>
-    <span id="voice-chat-status" class="voice-chat-status" aria-live="polite"></span>
     <button id="btn-crt" class="util-btn">CRT: ON</button>
     <button id="btn-mute" class="util-btn">SOUND: ON</button>
 </div>
@@ -2774,7 +2764,6 @@ function createMultiRoom() {
     multiplayer = {
         transport: 'websocket', host: true, peer: null, playerId: null,
         mode: selectedMultiMode, roomCode: null, connections: new Map(),
-        voiceStream: null, voicePeers: new Map(),
         players: [], localIndex: 0, started: false, ended: false, closing: false
     };
     setMultiStatus('Oyun sunucusuna bağlanılıyor...');
@@ -2797,7 +2786,6 @@ function joinMultiRoom() {
     multiplayer = {
         transport: 'websocket', host: false, peer: null, playerId: null,
         mode: selectedMultiMode, roomCode, connections: new Map(),
-        voiceStream: null, voicePeers: new Map(),
         players: [], localIndex: -1, started: false, ended: false, closing: false
     };
     setMultiStatus('Oyun sunucusuna bağlanılıyor...');
@@ -2864,7 +2852,6 @@ function connectMultiSocket(action, serverUrl, roomCode = '') {
         if (!multiplayer.started && !multiplayer.playerId) return;
         const reason = event.reason || 'Sunucu bağlantısı kapandı.';
         if (multiplayer.started) {
-            stopVoiceChat();
             finishMultiMatch('CONNECTION LOST', reason, multiplayer.host);
         } else {
             setMultiStatus(reason, true);
@@ -2940,7 +2927,6 @@ function handleMultiServerMessage(connection, message) {
         multiplayer.players.sort((a, b) => a.index - b.index);
         updateMultiLobby(multiplayer.players.length);
     } else if (message.type === 'peer-left') {
-        closeVoicePeer(message.playerId);
         if (multiplayer.started) {
             finishMultiMatch('CONNECTION LOST', 'A player disconnected. Return to the menu and create a new room.', multiplayer.host);
             return;
@@ -2960,13 +2946,10 @@ function handleMultiServerMessage(connection, message) {
     } else if (message.type === 'rematch-start') {
         startMultiRematch();
     } else if (message.type === 'host-left') {
-        stopVoiceChat();
         finishMultiMatch('HOST LEFT', 'Oda sahibi bağlantıyı kapattı.', false);
     } else if (message.type === 'relay') {
         if (['rematch-vote-status', 'rematch-cancelled'].includes(message.payload?.type)) {
             handleMultiRematchMessage(message.payload);
-        } else if (message.payload?.type === 'voice-signal') {
-            handleVoiceSignal(message.senderId, message.payload.signal);
         } else if (multiplayer.host) {
             handleHostMultiMessage({ peer: message.senderId }, message.payload);
         } else {
@@ -3102,247 +3085,6 @@ function handleMultiDisconnect(conn) {
     }
 }
 
-function setVoiceChatStatus(text) {
-    const status = document.getElementById('voice-chat-status');
-    status.textContent = text;
-    document.getElementById('btn-voice-chat').title = text;
-}
-
-function updateVoiceChatControls() {
-    const button = document.getElementById('btn-voice-chat');
-    if (!multiplayer?.voiceStream) {
-        button.textContent = 'VOICE: OFF';
-        setVoiceChatStatus('Voice chat is off.');
-        return;
-    }
-
-    const tracks = multiplayer.voiceStream.getAudioTracks();
-    const muted = tracks.length > 0 && tracks.every(track => !track.enabled);
-    const peers = [...multiplayer.voicePeers.values()];
-    const connected = peers.filter(peer => peer.pc.connectionState === 'connected').length;
-    button.textContent = muted ? 'VOICE: MUTED'
-        : connected ? `VOICE: ON ${connected}/${peers.length}`
-            : 'VOICE: CONNECTING';
-    setVoiceChatStatus(muted ? 'Microphone muted.'
-        : connected ? `Voice connected to ${connected} player(s).`
-            : 'Microphone on; connecting to players...');
-}
-
-async function toggleVoiceChat() {
-    if (!multiplayer?.started) return;
-    const session = multiplayer;
-    const button = document.getElementById('btn-voice-chat');
-    if (multiplayer.voiceStream) {
-        const tracks = multiplayer.voiceStream.getAudioTracks();
-        const enable = tracks.some(track => !track.enabled);
-        tracks.forEach(track => { track.enabled = enable; });
-        updateVoiceChatControls();
-        return;
-    }
-
-    if (!navigator.mediaDevices?.getUserMedia || typeof RTCPeerConnection === 'undefined') {
-        setVoiceChatStatus('Voice chat requires a supported browser and HTTPS (or localhost).');
-        button.textContent = 'VOICE: UNAVAILABLE';
-        return;
-    }
-
-    button.disabled = true;
-    setVoiceChatStatus('Requesting microphone permission...');
-    let stream;
-    try {
-        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        if (multiplayer !== session || !session.started) {
-            stream.getTracks().forEach(track => track.stop());
-            return;
-        }
-        session.voiceStream = stream;
-        ensureVoiceConnections();
-        updateVoiceChatControls();
-    } catch (error) {
-        if (multiplayer === session) {
-            stopVoiceChat(session);
-            button.classList.remove('hidden');
-        } else {
-            stream?.getTracks().forEach(track => track.stop());
-        }
-        console.error('Voice chat setup failed:', error);
-        setVoiceChatStatus(error.name === 'NotAllowedError'
-            ? 'Microphone permission was denied. Allow microphone access and try again.'
-            : `Voice chat error: ${error.message}`);
-        button.textContent = 'VOICE: RETRY';
-    } finally {
-        button.disabled = false;
-    }
-}
-
-function createVoicePeer(remotePlayer) {
-    if (!multiplayer || !remotePlayer || remotePlayer.id === multiplayer.playerId) return null;
-    const existing = multiplayer.voicePeers.get(remotePlayer.id);
-    if (existing) return existing;
-
-    const pc = new RTCPeerConnection({
-        iceServers: [
-            { urls: 'stun:stun.l.google.com:19302' },
-            { urls: 'stun:stun1.l.google.com:19302' }
-        ]
-    });
-    const audio = document.createElement('audio');
-    audio.autoplay = true;
-    audio.playsInline = true;
-    audio.dataset.voicePeer = remotePlayer.id;
-    audio.style.display = 'none';
-    document.body.appendChild(audio);
-    const peer = {
-        pc,
-        audio,
-        pendingCandidates: [],
-        signalChain: Promise.resolve(),
-        negotiating: false
-    };
-    multiplayer.voicePeers.set(remotePlayer.id, peer);
-
-    pc.onicecandidate = event => {
-        if (!event.candidate) return;
-        sendVoiceSignal(remotePlayer.id, {
-            kind: 'candidate',
-            candidate: event.candidate.toJSON()
-        });
-    };
-    pc.ontrack = event => {
-        audio.srcObject = event.streams[0] || new MediaStream([event.track]);
-        audio.play().catch(error => {
-            console.warn('Remote voice playback was blocked:', error);
-            setVoiceChatStatus('Incoming audio is blocked. Click the page to allow playback.');
-        });
-    };
-    pc.onconnectionstatechange = updateVoiceChatControls;
-    return peer;
-}
-
-function sendVoiceSignal(targetId, signal) {
-    if (!multiplayer?.serverConnection?.open) return;
-    sendMulti(multiplayer.serverConnection, {
-        type: 'voice-signal',
-        targetId,
-        signal
-    });
-}
-
-function addLocalVoiceTracks(peer) {
-    if (!multiplayer?.voiceStream) return;
-    multiplayer.voiceStream.getAudioTracks().forEach(track => {
-        if (!peer.pc.getSenders().some(sender => sender.track === track)) {
-            peer.pc.addTrack(track, multiplayer.voiceStream);
-        }
-    });
-}
-
-async function createVoiceOffer(peer, remotePlayer) {
-    if (peer.negotiating || peer.pc.signalingState !== 'stable') return;
-    peer.negotiating = true;
-    try {
-        addLocalVoiceTracks(peer);
-        const offer = await peer.pc.createOffer();
-        await peer.pc.setLocalDescription(offer);
-        sendVoiceSignal(remotePlayer.id, {
-            kind: 'description',
-            description: { type: peer.pc.localDescription.type, sdp: peer.pc.localDescription.sdp }
-        });
-    } finally {
-        peer.negotiating = false;
-    }
-}
-
-async function createVoiceAnswer(peer, remotePlayer) {
-    addLocalVoiceTracks(peer);
-    const answer = await peer.pc.createAnswer();
-    await peer.pc.setLocalDescription(answer);
-    sendVoiceSignal(remotePlayer.id, {
-        kind: 'description',
-        description: { type: peer.pc.localDescription.type, sdp: peer.pc.localDescription.sdp }
-    });
-}
-
-async function flushVoiceCandidates(peer) {
-    while (peer.pendingCandidates.length && peer.pc.remoteDescription) {
-        await peer.pc.addIceCandidate(peer.pendingCandidates.shift());
-    }
-}
-
-function ensureVoiceConnections() {
-    if (!multiplayer?.started || !multiplayer.voiceStream) return;
-    multiplayer.players.forEach(remotePlayer => {
-        if (remotePlayer.index === multiplayer.localIndex) return;
-        const peer = createVoicePeer(remotePlayer);
-        if (!peer) return;
-        addLocalVoiceTracks(peer);
-        if (peer.pc.remoteDescription?.type === 'offer') {
-            if (peer.pc.signalingState === 'have-remote-offer' && !peer.negotiating) {
-                peer.negotiating = true;
-                createVoiceAnswer(peer, remotePlayer)
-                    .catch(handleVoiceError)
-                    .finally(() => { peer.negotiating = false; });
-            }
-        } else if (multiplayer.localIndex < remotePlayer.index && !peer.pc.localDescription) {
-            createVoiceOffer(peer, remotePlayer).catch(handleVoiceError);
-        }
-    });
-}
-
-function handleVoiceError(error) {
-    console.error('Voice connection error:', error);
-    setVoiceChatStatus(`Voice connection error: ${error.message}`);
-}
-
-function handleVoiceSignal(senderId, signal) {
-    if (!multiplayer?.started || !signal || typeof senderId !== 'string') return;
-    const remotePlayer = multiplayer.players.find(player => player.id === senderId);
-    if (!remotePlayer) return;
-    const peer = createVoicePeer(remotePlayer);
-    if (!peer) return;
-
-    peer.signalChain = peer.signalChain.then(async () => {
-        if (signal.kind === 'description' &&
-            ['offer', 'answer'].includes(signal.description?.type) &&
-            typeof signal.description.sdp === 'string') {
-            await peer.pc.setRemoteDescription(signal.description);
-            await flushVoiceCandidates(peer);
-            if (signal.description.type === 'offer' && multiplayer.voiceStream) {
-                await createVoiceAnswer(peer, remotePlayer);
-            }
-        } else if (signal.kind === 'candidate' && signal.candidate) {
-            if (peer.pc.remoteDescription) await peer.pc.addIceCandidate(signal.candidate);
-            else peer.pendingCandidates.push(signal.candidate);
-        }
-    }).catch(handleVoiceError);
-}
-
-function closeVoicePeer(playerId) {
-    if (!multiplayer) return;
-    const peer = multiplayer.voicePeers.get(playerId);
-    if (!peer) return;
-    peer.pc.close();
-    peer.audio.srcObject = null;
-    peer.audio.remove();
-    multiplayer.voicePeers.delete(playerId);
-    updateVoiceChatControls();
-}
-
-function stopVoiceChat(session = multiplayer) {
-    if (!session) return;
-    session.voicePeers?.forEach(peer => {
-        peer.pc.close();
-        peer.audio.srcObject = null;
-        peer.audio.remove();
-    });
-    session.voicePeers?.clear();
-    session.voiceStream?.getTracks().forEach(track => track.stop());
-    session.voiceStream = null;
-    document.getElementById('btn-voice-chat').classList.add('hidden');
-    document.getElementById('btn-voice-chat').textContent = 'VOICE: OFF';
-    setVoiceChatStatus('');
-}
-
 function startMultiMatch(isHost, players = null) {
     if (!multiplayer || multiplayer.started) return;
     if (players) multiplayer.players = players;
@@ -3364,8 +3106,6 @@ function startMultiMatch(isHost, players = null) {
     document.querySelector('.hud-top-left').style.display = '';
     document.getElementById('touch-ui').classList.add('active');
     document.getElementById('btn-multi-leave').classList.remove('hidden');
-    document.getElementById('btn-voice-chat').classList.remove('hidden');
-    updateVoiceChatControls();
     document.getElementById('objective-banner').textContent = multiplayer.mode === 'keis'
         ? 'TEAM UP: DEFEAT THE KEIS!'
         : multiplayer.mode === 'teams' ? 'ELIMINATE THE OTHER TEAM!' : 'CASEOH VS JOE BART';
@@ -3675,7 +3415,6 @@ function syncMultiPlayer(dt) {
 function finishMultiMatch(title, text, isHost, winnerTeam = null) {
     if (!multiplayer || multiplayer.ended) return;
     multiplayer.ended = true;
-    stopVoiceChat();
     if (isHost) {
         broadcastMulti({ type: 'result', title, text, winnerTeam });
     }
@@ -3699,7 +3438,6 @@ function startMultiRematch() {
 
 function returnMultiToLobby(reason = '') {
     if (!multiplayer) return;
-    stopVoiceChat();
     multiplayer.started = false;
     multiplayer.ended = false;
     multiplayer.players = multiplayer.players.map(record => multiPlayerRecord(record.index, record.id));
@@ -3724,7 +3462,6 @@ function closeMultiSession() {
     if (!multiplayer) return;
     const session = multiplayer;
     session.closing = true;
-    stopVoiceChat(session);
     multiplayer = null;
     clearTimeout(session.connectTimeout);
     if (session.serverConnection && session.serverConnection.open) {
@@ -4169,7 +3906,6 @@ document.getElementById('multi-close').addEventListener('click', () => {
     else multiScreen.classList.add('hidden');
 });
 document.getElementById('btn-multi-leave').addEventListener('click', closeMultiSession);
-document.getElementById('btn-voice-chat').addEventListener('click', toggleVoiceChat);
 document.getElementById('multi-rematch').addEventListener('click', () => {
     if (!multiplayer || !multiplayer.ended) return;
     sendMulti(multiplayer.serverConnection, { type: 'rematch-vote', rematch: true });
