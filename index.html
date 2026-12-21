@@ -838,10 +838,78 @@
         #multi-player-list li { padding: 7px 9px; border-radius: 4px; background: #171827; color: #cbd5e1; }
         #multi-player-list li.connected { border-left: 3px solid #22c55e; color: #f8fafc; }
         #multi-player-list li.waiting { border-left: 3px solid #64748b; color: #94a3b8; }
+        #multi-username {
+            width: 100%;
+            margin-top: 12px;
+            padding: 11px 12px;
+            color: #fff;
+            background: #080a12;
+            border: 1px solid #64748b;
+            border-radius: 6px;
+            font: 14px 'Rajdhani', sans-serif;
+        }
+        .team-pick { display: flex; gap: 6px; margin-top: 6px; }
+        .team-pick button, .map-option {
+            padding: 8px 10px;
+            color: #f8fafc;
+            background: #171827;
+            border: 1px solid #64748b;
+            border-radius: 5px;
+            font: 9px 'Press Start 2P', monospace;
+            cursor: pointer;
+        }
+        .team-pick button.selected, .map-option.selected {
+            border-color: #ffb703;
+            color: #fde68a;
+            background: #4a2118;
+        }
+        .team-pick button:disabled, .map-option:disabled { opacity: .45; cursor: not-allowed; }
+        #map-selection-screen {
+            position: fixed;
+            inset: 0;
+            z-index: 65;
+            display: grid;
+            place-items: center;
+            padding: 16px;
+            background: rgba(3, 5, 12, .88);
+        }
+        #map-selection-screen.hidden { display: none; }
+        .map-selection-card {
+            width: min(620px, 100%);
+            padding: clamp(20px, 5vw, 36px);
+            border: 2px solid #ff6b35;
+            border-radius: 10px;
+            background: linear-gradient(160deg, #171827, #090a12);
+            box-shadow: 0 0 40px rgba(255, 107, 53, .25);
+            text-align: center;
+        }
+        .map-selection-card h2 { color: #ffb703; font: 16px 'Press Start 2P', monospace; line-height: 1.7; }
+        .map-selection-card p { margin: 14px 0; color: #cbd5e1; font-size: 18px; }
+        #map-vote-countdown { color: #fde68a; font: 22px 'Press Start 2P', monospace; }
+        .map-selection-options { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 20px; }
+        .map-option { min-height: 66px; font-size: 10px; }
+        #map-vote-status { min-height: 25px; margin-top: 14px; color: #cbd5e1; }
+        #spectator-banner {
+            position: fixed;
+            z-index: 22;
+            top: 108px;
+            left: 50%;
+            transform: translateX(-50%);
+            padding: 10px 14px;
+            color: #fde68a;
+            background: rgba(3, 5, 12, .82);
+            border: 1px solid #ffb703;
+            border-radius: 5px;
+            font: 10px 'Press Start 2P', monospace;
+            text-align: center;
+        }
+        #spectator-banner.hidden { display: none; }
         #multiplayer-result { z-index: 70; }
         @media (max-width: 520px) {
             .multi-modes { grid-template-columns: 1fr; }
             .multi-room-row { flex-direction: column; }
+            .map-selection-options { grid-template-columns: 1fr; }
+            .map-option { min-height: 48px; }
         }
 
 </style>
@@ -922,6 +990,8 @@
             <button class="multi-mode" data-mode="keis">BATTLE WITH KEIS</button>
         </div>
         <div id="multi-team-info">1v1: CaseOh vs Joe Bart</div>
+        <label class="multi-server-hint" for="multi-username">PLAYER USERNAME</label>
+        <input id="multi-username" type="text" maxlength="20" autocomplete="nickname" placeholder="Enter your username" value="Player">
         <label id="multi-server-label" for="multi-server-url">MULTIPLAYER SERVER (WSS)</label>
         <input id="multi-server-url" type="url" inputmode="url" autocomplete="url" value="wss://two011jupiter-incident-caseoh.onrender.com/ws" placeholder="wss://two011jupiter-incident-caseoh.onrender.com/ws">
         <small class="multi-server-hint">Render sunucunun adresi. Bir kez girince bu cihazda saklanır.</small>
@@ -940,6 +1010,19 @@
             <button id="multi-close" class="multi-action secondary">GERİ</button>
         </div>
         <div id="multi-status" role="status" aria-live="polite"></div>
+    </section>
+</div>
+<div id="map-selection-screen" class="hidden">
+    <section class="map-selection-card" aria-labelledby="map-selection-title">
+        <h2 id="map-selection-title">CHOOSE THE MAP</h2>
+        <p>Vote for a map before the match starts.</p>
+        <div id="map-vote-countdown" aria-live="polite">15</div>
+        <div class="map-selection-options">
+            <button class="map-option" type="button" data-map="jupiter">JUPITER</button>
+            <button class="map-option" type="button" data-map="spaceship">THE SPACESHIP</button>
+            <button class="map-option" type="button" data-map="random">RANDOM</button>
+        </div>
+        <div id="map-vote-status" aria-live="polite">Choose a map. Votes can be changed until time runs out.</div>
     </section>
 </div>
 <div id="multiplayer-result" class="hidden">
@@ -962,6 +1045,7 @@
                 <span id="hud-hp-label">CASEOH ARMOR</span>
                 <span id="hud-hp-val">100%</span>
             </div>
+            <div id="spectator-banner" class="hidden" aria-live="polite">SPECTATING TEAMMATE</div>
             <div class="hp-track">
                 <div id="hud-hp-bar" class="hp-bar"></div>
             </div>
@@ -1477,6 +1561,98 @@ spaceshipGroup.add(keisCrate);
 
 scene.add(spaceshipGroup);
 
+const spaceshipArenaGroup = new THREE.Group();
+spaceshipArenaGroup.visible = false;
+scene.add(spaceshipArenaGroup);
+const spaceshipArenaWalls = [];
+const spaceshipDeckMaterial = new THREE.MeshStandardMaterial({ color: 0x26374a, metalness: 0.62, roughness: 0.38 });
+const spaceshipWallMaterial = new THREE.MeshStandardMaterial({ color: 0x51677c, metalness: 0.55, roughness: 0.32 });
+const spaceshipGlowMaterial = new THREE.MeshStandardMaterial({
+    color: 0x38bdf8, emissive: 0x0b5b78, emissiveIntensity: 1.8, metalness: 0.3, roughness: 0.25
+});
+
+function addSpaceshipFloor(x, z, width, depth, color = 0x26374a) {
+    const floor = new THREE.Mesh(
+        new THREE.BoxGeometry(width, 0.45, depth),
+        new THREE.MeshStandardMaterial({ color, metalness: 0.58, roughness: 0.42 })
+    );
+    floor.position.set(x, -0.25, z);
+    floor.receiveShadow = true;
+    spaceshipArenaGroup.add(floor);
+}
+
+function addSpaceshipWall(x, z, width, depth, material = spaceshipWallMaterial) {
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(width, 4.2, depth), material);
+    wall.position.set(x, 1.85, z);
+    wall.castShadow = true;
+    wall.receiveShadow = true;
+    spaceshipArenaGroup.add(wall);
+    spaceshipArenaWalls.push({
+        minX: x - width / 2, maxX: x + width / 2,
+        minZ: z - depth / 2, maxZ: z + depth / 2
+    });
+}
+
+addSpaceshipFloor(0, 0, 72, 72);
+addSpaceshipFloor(0, 0, 19, 19, 0x33485b);
+addSpaceshipFloor(-15, 0, 12, 8, 0x293d50);
+addSpaceshipFloor(15, 0, 12, 8, 0x293d50);
+addSpaceshipFloor(0, -15, 8, 12, 0x293d50);
+addSpaceshipFloor(0, 15, 8, 12, 0x293d50);
+addSpaceshipFloor(-26, 0, 15, 17, 0x31475a);
+addSpaceshipFloor(26, 0, 15, 17, 0x31475a);
+addSpaceshipFloor(0, -26, 17, 15, 0x31475a);
+addSpaceshipFloor(0, 26, 17, 15, 0x31475a);
+
+addSpaceshipWall(-36, 0, 1, 72);
+addSpaceshipWall(36, 0, 1, 72);
+addSpaceshipWall(0, -36, 72, 1);
+addSpaceshipWall(0, 36, 72, 1);
+addSpaceshipWall(-17, -6.5, 0.8, 4.5);
+addSpaceshipWall(-17, 6.5, 0.8, 4.5);
+addSpaceshipWall(17, -6.5, 0.8, 4.5);
+addSpaceshipWall(17, 6.5, 0.8, 4.5);
+addSpaceshipWall(-6.5, -17, 4.5, 0.8);
+addSpaceshipWall(6.5, -17, 4.5, 0.8);
+addSpaceshipWall(-6.5, 17, 4.5, 0.8);
+addSpaceshipWall(6.5, 17, 4.5, 0.8);
+
+const cafeteriaTable = new THREE.Mesh(
+    new THREE.CylinderGeometry(3.1, 3.4, 0.45, 12),
+    new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.72, roughness: 0.25 })
+);
+cafeteriaTable.position.set(0, 0.35, 0);
+spaceshipArenaGroup.add(cafeteriaTable);
+const cafeteriaCore = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.9, 0.5, 12), spaceshipGlowMaterial);
+cafeteriaCore.position.set(0, 0.8, 0);
+spaceshipArenaGroup.add(cafeteriaCore);
+
+[
+    [-28, -5, 0xff6b35], [-28, 5, 0x22c55e], [28, -5, 0xa78bfa], [28, 5, 0xfacc15],
+    [-5, -28, 0x38bdf8], [5, -28, 0xf472b6], [-5, 28, 0x34d399], [5, 28, 0xfb7185]
+].forEach(([x, z, color]) => {
+    const console = new THREE.Mesh(
+        new THREE.BoxGeometry(2.2, 1.4, 1.4),
+        new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.55, roughness: 0.35 })
+    );
+    console.position.set(x, 0.7, z);
+    spaceshipArenaGroup.add(console);
+    const screen = new THREE.Mesh(
+        new THREE.BoxGeometry(1.3, 0.65, 0.08),
+        new THREE.MeshBasicMaterial({ color })
+    );
+    screen.position.set(x, 1, z + 0.76);
+    spaceshipArenaGroup.add(screen);
+});
+
+[
+    [-28, 0, 0x38bdf8], [28, 0, 0xff6b35], [0, -28, 0x22c55e], [0, 28, 0xa78bfa]
+].forEach(([x, z, color]) => {
+    const light = new THREE.PointLight(color, 1.5, 18);
+    light.position.set(x, 3.2, z);
+    spaceshipArenaGroup.add(light);
+});
+
 // =========================================================
 // 5. STYLIZED 3D CREW CHARACTER BUILDER
 // =========================================================
@@ -1882,7 +2058,9 @@ function updateHUD() {
     document.getElementById('hud-keis-text').textContent = multiplayer && multiplayer.mode === 'keis'
         ? 'CO-OP'
         : multiplayer
-            ? `TEAM: ${multiplayer.localIndex < (multiplayer.mode === 'teams' ? 2 : 1) ? 'A' : 'B'}`
+            ? `TEAM: ${multiplayer.mode === 'teams'
+                ? (multiplayer.players[multiplayer.localIndex]?.team === 0 ? 'A' : 'B')
+                : multiplayer.localIndex === 0 ? 'A' : 'B'}`
         : `KEIS: ${keisEnemies.length}`;
 
     const pipsContainer = document.getElementById('hud-ammo-pips');
@@ -1898,6 +2076,10 @@ function updateHUD() {
 // 9. WEAPON SHOOTING & RELOADING
 // =========================================================
 function fireWeapon() {
+    if (multiplayer?.spectating ||
+        (currentState === GameState.MULTIPLAYER &&
+            multiplayer?.mode === 'teams' &&
+            !multiplayer.players[multiplayer.localIndex]?.alive)) return;
     if (currentState === GameState.QUEST && !(quest && quest.step === 7)) return;
     if (
         currentState !== GameState.QUEST &&
@@ -2068,11 +2250,6 @@ function beginIntroCutscene() {
     clearFriendlyKeis();
     currentState = GameState.INTRO_CUTSCENE;
     audio.stopFnafAmbience();
-    scene.background = new THREE.Color(0x2b1206);
-    scene.fog.color.setHex(0x3a1808);
-    scene.fog.density = 0.011;
-    hemiLight.intensity = 1.1;
-    sunLight.intensity = 1.4;
     menuSecurityLight.intensity = 0;
     menuKeisGroup.visible = false;
 
@@ -2612,7 +2789,7 @@ function refreshContinueButtons() {
 
 const MULTI_MODE_INFO = {
     duel: { players: 2, label: '1v1: CaseOh vs Joe Bart', characters: ['caseoh', 'joe'] },
-    teams: { players: 4, label: 'Takım A: CaseOh + Mateo Oalgo | Takım B: Joe Bart + iShowSpeed', characters: ['caseoh', 'mateo', 'joe', 'speed'] },
+    teams: { players: 4, label: '2v2: Choose a team. Each team needs two players.', characters: ['caseoh', 'mateo', 'joe', 'speed'] },
     keis: { players: 2, label: 'Co-op: CaseOh + Mateo Oalgo, Keis sürüsüne karşı', characters: ['caseoh', 'mateo'] }
 };
 let selectedMultiMode = 'duel';
@@ -2665,7 +2842,7 @@ function multiPlayerRecord(index, id) {
 }
 
 function multiPlayerModelY(record) {
-    const groundY = record.pos[2] < -17 ? 2.6 : 2.2;
+    const groundY = multiplayer?.map === 'spaceship' ? 2.2 : record.pos[2] < -17 ? 2.6 : 2.2;
     return Math.max(0, record.pos[1] - groundY);
 }
 
@@ -2713,11 +2890,53 @@ function renderMultiLobby(players = [], maxPlayers = MULTI_MODE_INFO[selectedMul
         const item = document.createElement('li');
         const participant = players[index];
         item.className = participant ? 'connected' : 'waiting';
-        item.textContent = participant
-            ? `P${index + 1} — ${participant.name}${index === 0 ? ' (HOST)' : ''} — CONNECTED`
-            : `P${index + 1} — WAITING FOR PLAYER`;
+        if (participant) {
+            const team = multiplayer?.mode === 'teams'
+                ? ` — ${participant.team === 0 ? 'TEAM A' : participant.team === 1 ? 'TEAM B' : 'NO TEAM'}`
+                : '';
+            const local = participant.id === multiplayer?.playerId;
+            item.append(document.createTextNode(
+                `P${index + 1} — ${participant.name}${index === 0 ? ' (HOST)' : ''}${team} — CONNECTED`
+            ));
+            if (local && multiplayer.mode === 'teams' && !multiplayer.started && !multiplayer.mapSelection) {
+                const controls = document.createElement('div');
+                controls.className = 'team-pick';
+                [0, 1].forEach(teamId => {
+                    const button = document.createElement('button');
+                    button.type = 'button';
+                    button.textContent = `TEAM ${teamId === 0 ? 'A' : 'B'}`;
+                    button.classList.toggle('selected', participant.team === teamId);
+                    button.disabled = players.filter(player => player && player.team === teamId && player.id !== participant.id).length >= 2;
+                    button.addEventListener('click', () => {
+                        sendMulti(multiplayer.serverConnection, { type: 'choose-team', team: teamId });
+                    });
+                    controls.appendChild(button);
+                });
+                item.appendChild(controls);
+            }
+        } else {
+            item.textContent = `P${index + 1} — WAITING FOR PLAYER`;
+        }
         list.appendChild(item);
     }
+}
+
+function getMultiUsername() {
+    const username = document.getElementById('multi-username').value
+        .replace(/[\u0000-\u001f\u007f]/g, '')
+        .trim()
+        .slice(0, 20);
+    if (!username) {
+        setMultiStatus('Enter a username before creating or joining a room.', true);
+        document.getElementById('multi-username').focus();
+        return null;
+    }
+    return username;
+}
+
+function isTeamsLobbyBalanced() {
+    if (!multiplayer || multiplayer.mode !== 'teams') return true;
+    return [0, 1].every(team => multiplayer.players.filter(player => player?.team === team).length === 2);
 }
 
 function setMultiSessionControls(isHost) {
@@ -2735,7 +2954,8 @@ function updateMultiLobby(count) {
     const text = `${MULTI_MODE_INFO[multiplayer.mode].label} — ${count}/${needed} oyuncu bağlandı.`;
     setMultiStatus(text);
     renderMultiLobby(multiplayer.players, needed);
-    document.getElementById('multi-start').disabled = count !== needed || multiplayer.started;
+    document.getElementById('multi-start').disabled =
+        count !== needed || multiplayer.started || multiplayer.mapSelection || !isTeamsLobbyBalanced();
     broadcastMulti({ type: 'lobby', count, needed, players: multiplayer.players });
 }
 
@@ -2756,6 +2976,8 @@ function getMultiServerUrl() {
 }
 
 function createMultiRoom() {
+    const username = getMultiUsername();
+    if (!username) return;
     if (multiplayer) closeMultiSession();
     const serverUrl = getMultiServerUrl();
     if (!serverUrl) return;
@@ -2763,7 +2985,7 @@ function createMultiRoom() {
     document.getElementById('title-screen').classList.remove('hidden');
     multiplayer = {
         transport: 'websocket', host: true, peer: null, playerId: null,
-        mode: selectedMultiMode, roomCode: null, connections: new Map(),
+        mode: selectedMultiMode, roomCode: null, username, connections: new Map(),
         players: [], localIndex: 0, started: false, ended: false, closing: false
     };
     setMultiStatus('Oyun sunucusuna bağlanılıyor...');
@@ -2773,6 +2995,8 @@ function createMultiRoom() {
 }
 
 function joinMultiRoom() {
+    const username = getMultiUsername();
+    if (!username) return;
     const serverUrl = getMultiServerUrl();
     if (!serverUrl) return;
     const roomCode = document.getElementById('multi-room-code').value.trim().toLowerCase();
@@ -2785,7 +3009,7 @@ function joinMultiRoom() {
     document.getElementById('title-screen').classList.remove('hidden');
     multiplayer = {
         transport: 'websocket', host: false, peer: null, playerId: null,
-        mode: selectedMultiMode, roomCode, connections: new Map(),
+        mode: selectedMultiMode, roomCode, username, connections: new Map(),
         players: [], localIndex: -1, started: false, ended: false, closing: false
     };
     setMultiStatus('Oyun sunucusuna bağlanılıyor...');
@@ -2826,8 +3050,8 @@ function connectMultiSocket(action, serverUrl, roomCode = '') {
         clearTimeout(timeout);
         setMultiStatus(action === 'create' ? 'Oda hazırlanıyor...' : 'Odaya katılınıyor...');
         connection.send(action === 'create'
-            ? { type: 'create', mode: multiplayer.mode }
-            : { type: 'join', mode: multiplayer.mode, roomCode });
+            ? { type: 'create', mode: multiplayer.mode, username: multiplayer.username }
+            : { type: 'join', mode: multiplayer.mode, roomCode, username: multiplayer.username });
     });
     socket.addEventListener('message', event => {
         if (!multiplayer || multiplayer.serverConnection !== connection) return;
@@ -2870,10 +3094,12 @@ function applyServerLobby(message) {
         const info = MULTI_MODE_INFO[multiplayer.mode];
         record.index = playerIndex;
         record.character = info.characters[playerIndex];
-        record.name = record.character === 'caseoh' ? 'CaseOh'
+        record.name = entry.name || record.name || (record.character === 'caseoh' ? 'CaseOh'
             : record.character === 'mateo' ? 'Mateo Oalgo'
-                : record.character === 'speed' ? 'iShowSpeed' : 'Joe Bart';
-        record.team = multiplayer.mode === 'teams' ? (playerIndex < 2 ? 0 : 1) : playerIndex;
+                : record.character === 'speed' ? 'iShowSpeed' : 'Joe Bart');
+        record.team = multiplayer.mode === 'teams'
+            ? (entry.team === 0 || entry.team === 1 ? entry.team : -1)
+            : playerIndex;
         if (entry.id === multiplayer.playerId) multiplayer.localIndex = playerIndex;
         return record;
     });
@@ -2881,7 +3107,8 @@ function applyServerLobby(message) {
     if (multiplayer.host) {
         renderMultiLobby(multiplayer.players, message.needed || MULTI_MODE_INFO[multiplayer.mode].players);
         document.getElementById('multi-start').disabled =
-            multiplayer.players.length !== MULTI_MODE_INFO[multiplayer.mode].players || multiplayer.started;
+            multiplayer.players.length !== MULTI_MODE_INFO[multiplayer.mode].players ||
+            multiplayer.started || multiplayer.mapSelection || !isTeamsLobbyBalanced();
         setMultiStatus(`${MULTI_MODE_INFO[multiplayer.mode].label} — ${multiplayer.players.length}/${MULTI_MODE_INFO[multiplayer.mode].players} oyuncu bağlandı.`);
     } else {
         renderMultiLobby(multiplayer.players, message.needed || MULTI_MODE_INFO[multiplayer.mode].players);
@@ -2901,6 +3128,60 @@ function handleMultiRematchMessage(message) {
     }
 }
 
+function showMultiMapSelection(seconds = 15) {
+    if (!multiplayer) return;
+    multiplayer.mapSelection = true;
+    multiplayer.mapVoteDeadline = Date.now() + seconds * 1000;
+    clearInterval(multiplayer.mapVoteInterval);
+    document.getElementById('multiplayer-result').classList.add('hidden');
+    document.getElementById('multiplayer-screen').classList.add('hidden');
+    document.getElementById('map-selection-screen').classList.remove('hidden');
+    document.getElementById('map-vote-status').textContent =
+        'Choose a map. Votes can be changed until time runs out.';
+    document.querySelectorAll('.map-option').forEach(button => button.classList.remove('selected'));
+    multiplayer.mapVoteInterval = setInterval(() => {
+        const remaining = Math.max(0, Math.ceil((multiplayer.mapVoteDeadline - Date.now()) / 1000));
+        document.getElementById('map-vote-countdown').textContent = `${remaining} seconds remaining`;
+    }, 200);
+}
+
+function hideMultiMapSelection() {
+    if (multiplayer) {
+        clearInterval(multiplayer.mapVoteInterval);
+        multiplayer.mapSelection = false;
+    }
+    document.getElementById('map-selection-screen').classList.add('hidden');
+}
+
+function handleMapSelectionMessage(message) {
+    if (!multiplayer || !message) return;
+    if (message.event === 'map-vote-start') {
+        showMultiMapSelection(message.seconds || 15);
+    } else if (message.event === 'map-vote-status') {
+        document.getElementById('map-vote-status').textContent =
+            `${message.count}/${message.total} players voted. You can change your vote until the timer ends.`;
+    } else if (message.event === 'map-vote-cancelled') {
+        hideMultiMapSelection();
+        setMultiStatus(message.reason || 'Map selection cancelled.');
+        document.getElementById('multiplayer-screen').classList.remove('hidden');
+    }
+}
+
+function setMultiSpectating(spectating) {
+    if (!multiplayer || multiplayer.mode !== 'teams') return;
+    multiplayer.spectating = spectating;
+    document.getElementById('spectator-banner').classList.toggle('hidden', !spectating);
+    if (!spectating) return;
+    const teammate = multiplayer.players.find(record =>
+        record.team === multiplayer.players[multiplayer.localIndex]?.team &&
+        record.index !== multiplayer.localIndex && record.alive
+    );
+    document.getElementById('spectator-banner').textContent = teammate
+        ? `SPECTATING — WATCHING ${teammate.name}`
+        : 'SPECTATING — WAITING FOR TEAMMATE';
+    weaponGroup.visible = false;
+}
+
 function handleMultiServerMessage(connection, message) {
     if (!multiplayer || !message) return;
     if (message.type === 'created') {
@@ -2908,6 +3189,8 @@ function handleMultiServerMessage(connection, message) {
         multiplayer.roomCode = message.roomCode;
         multiplayer.localIndex = 0;
         multiplayer.players = [multiPlayerRecord(0, message.playerId)];
+        multiplayer.players[0].name = multiplayer.username;
+        if (multiplayer.mode === 'teams') multiplayer.players[0].team = -1;
         document.getElementById('multi-room-code').value = message.roomCode;
         setMultiSessionControls(true);
         updateMultiLobby(1);
@@ -2941,10 +3224,10 @@ function handleMultiServerMessage(connection, message) {
     } else if (message.type === 'match-started') {
         if (multiplayer.host) {
             applyServerLobby({ players: message.players, needed: MULTI_MODE_INFO[multiplayer.mode].players });
-            startMultiMatch(true);
+            startMultiMatch(true, null, message.map);
         }
-    } else if (message.type === 'rematch-start') {
-        startMultiRematch();
+    } else if (message.type === 'map-selection') {
+        handleMapSelectionMessage(message);
     } else if (message.type === 'host-left') {
         finishMultiMatch('HOST LEFT', 'Oda sahibi bağlantıyı kapattı.', false);
     } else if (message.type === 'relay') {
@@ -3021,7 +3304,7 @@ function handleGuestMultiMessage(message, senderId = null) {
         renderMultiLobby(message.players || [], info.players);
         setMultiStatus(`Katıldın: ${info.label} — Maç için diğer oyuncular bekleniyor.`);
     } else if (message.type === 'lobby') {
-        renderMultiLobby(message.players || [], message.needed);
+        applyServerLobby(message);
         setMultiStatus(message.count === message.needed
             ? 'Tüm oyuncular katıldı. Maçı oda sahibi başlatacak.'
             : `Oyuncular: ${message.count}/${message.needed} — diğer oyuncular bekleniyor.`);
@@ -3031,7 +3314,7 @@ function handleGuestMultiMessage(message, senderId = null) {
     } else if (message.type === 'start') {
         multiplayer.mode = message.mode;
         applyServerLobby({ players: message.players, needed: MULTI_MODE_INFO[multiplayer.mode].players });
-        startMultiMatch(false);
+        startMultiMatch(false, null, message.map);
     } else if (message.type === 'world' && multiplayer.started) {
         applyMultiWorld(message);
     } else if (message.type === 'shot' && multiplayer.started && Array.isArray(message.dir)) {
@@ -3056,8 +3339,6 @@ function handleGuestMultiMessage(message, senderId = null) {
             message.winnerTeam === null ? message.text : won ? 'Takımın kazandı!' : 'Rakip takım kazandı.',
             false
         );
-    } else if (message.type === 'rematch-start') {
-        startMultiRematch();
     } else if (message.type === 'rematch-vote-status' || message.type === 'rematch-cancelled') {
         handleMultiRematchMessage(message);
     }
@@ -3085,9 +3366,72 @@ function handleMultiDisconnect(conn) {
     }
 }
 
-function startMultiMatch(isHost, players = null) {
+function setMultiMap(map) {
+    if (!multiplayer) return;
+    multiplayer.map = map === 'spaceship' ? 'spaceship' : 'jupiter';
+    const isSpaceship = multiplayer.map === 'spaceship';
+    groundMesh.visible = !isSpaceship;
+    jupiterGroup.visible = !isSpaceship;
+    arenaRocks.forEach(rock => { rock.mesh.visible = !isSpaceship; });
+    spaceshipGroup.visible = !isSpaceship;
+    spaceshipArenaGroup.visible = isSpaceship;
+    scene.background.setHex(isSpaceship ? 0x091521 : 0x2b1206);
+    scene.fog.color.setHex(isSpaceship ? 0x14283a : 0x3a1808);
+    scene.fog.density = isSpaceship ? 0.006 : 0.011;
+    hemiLight.intensity = isSpaceship ? 0.75 : 1.1;
+    sunLight.intensity = isSpaceship ? 0.55 : 1.4;
+    shipInteriorLight.intensity = isSpaceship ? 0.8 : 1.8;
+    shipInteriorLight.position.set(0, 6, isSpaceship ? 0 : -28);
+
+    multiplayer.players.forEach(record => {
+        let spawn;
+        if (isSpaceship && multiplayer.mode === 'teams') {
+            const x = record.team === 0 ? -25 : 25;
+            spawn = [x, 2.2, record.index % 2 === 0 ? -4 : 4];
+        } else if (isSpaceship && multiplayer.mode === 'duel') {
+            spawn = record.index === 0 ? [-10, 2.2, 0] : [10, 2.2, 0];
+        } else if (isSpaceship) {
+            spawn = record.index === 0 ? [-4, 2.2, 25] : [4, 2.2, 25];
+        } else if (multiplayer.mode === 'teams') {
+            const teammateIndex = multiplayer.players
+                .filter(player => player.team === record.team)
+                .sort((a, b) => a.index - b.index)
+                .indexOf(record);
+            spawn = [
+                -5 + teammateIndex * 10,
+                2.2,
+                record.team === 0 ? 12 : -12
+            ];
+        } else {
+            spawn = multiPlayerRecord(record.index, record.id).pos;
+        }
+        record.pos = [...spawn];
+        record.yaw = multiplayer.mode === 'keis' || record.team === 0 ? 0 : Math.PI;
+        record.hp = 100;
+        record.alive = true;
+    });
+}
+
+function restoreJupiterEnvironment() {
+    groundMesh.visible = true;
+    jupiterGroup.visible = true;
+    arenaRocks.forEach(rock => { rock.mesh.visible = true; });
+    spaceshipGroup.visible = true;
+    spaceshipArenaGroup.visible = false;
+    scene.background.setHex(0x2b1206);
+    scene.fog.color.setHex(0x3a1808);
+    scene.fog.density = 0.011;
+    hemiLight.intensity = 1.1;
+    sunLight.intensity = 1.4;
+    shipInteriorLight.intensity = 1.8;
+    shipInteriorLight.position.set(0, 6, -28);
+}
+
+function startMultiMatch(isHost, players = null, map = 'jupiter') {
     if (!multiplayer || multiplayer.started) return;
     if (players) multiplayer.players = players;
+    hideMultiMapSelection();
+    setMultiMap(map);
     multiplayer.started = true;
     multiplayer.ended = false;
     clearTimeout(multiplayer.connectTimeout);
@@ -3106,15 +3450,14 @@ function startMultiMatch(isHost, players = null) {
     document.querySelector('.hud-top-left').style.display = '';
     document.getElementById('touch-ui').classList.add('active');
     document.getElementById('btn-multi-leave').classList.remove('hidden');
+    document.getElementById('spectator-banner').classList.add('hidden');
+    multiplayer.spectating = false;
     document.getElementById('objective-banner').textContent = multiplayer.mode === 'keis'
         ? 'TEAM UP: DEFEAT THE KEIS!'
         : multiplayer.mode === 'teams' ? 'ELIMINATE THE OTHER TEAM!' : 'CASEOH VS JOE BART';
+    document.getElementById('objective-banner').textContent +=
+        multiplayer.mode === 'keis' ? '' : ` — ${multiplayer.map === 'spaceship' ? 'THE SPACESHIP' : 'JUPITER'}`;
     document.getElementById('pointer-hint').textContent = 'Click to lock mouse • WASD Move • Click Shoot • R Reload';
-    scene.background = new THREE.Color(0x2b1206);
-    scene.fog.color.setHex(0x3a1808);
-    scene.fog.density = 0.011;
-    hemiLight.intensity = 1.1;
-    sunLight.intensity = 1.4;
     menuSecurityLight.intensity = 0;
     menuKeisGroup.visible = false;
     waypointBeacon.visible = false;
@@ -3139,6 +3482,7 @@ function startMultiMatch(isHost, players = null) {
         actor.labelEl.style.display = index === multiplayer.localIndex ? 'none' : 'block';
         actor.mesh.position.set(record.pos[0], multiPlayerModelY(record), record.pos[2]);
         actor.mesh.rotation.y = multiPlayerModelYaw(record);
+        actor.labelEl.textContent = record.name;
     });
     Object.keys(crew).forEach(key => {
         if (!multiplayer.players.some(record => record.character === key)) {
@@ -3166,6 +3510,7 @@ function applyMultiWorld(message) {
                 player.hp = record.hp;
                 player.maxHp = 100;
                 if (!record.alive) player.hp = 0;
+                if (multiplayer.mode === 'teams' && !record.alive) setMultiSpectating(true);
             } else {
                 const actor = crew[record.character];
                 if (!actor) return;
@@ -3174,6 +3519,7 @@ function applyMultiWorld(message) {
                 actor.alive = record.alive;
                 actor.mesh.visible = record.alive;
                 actor.labelEl.style.display = record.alive ? 'block' : 'none';
+                actor.labelEl.textContent = record.name;
             }
         });
         updateHUD();
@@ -3201,7 +3547,7 @@ function applyMultiWorld(message) {
 }
 
 function submitMultiplayerShot(direction) {
-    if (!multiplayer || !multiplayer.started || multiplayer.ended) return;
+    if (!multiplayer || !multiplayer.started || multiplayer.ended || multiplayer.spectating) return;
     if (multiplayer.mode === 'keis') {
         let nearest = -1;
         let distance = 55;
@@ -3256,23 +3602,39 @@ function applyMultiShot(shooterIndex, direction) {
     const shooter = multiplayer.players[shooterIndex];
     if (!shooter || !shooter.alive) return;
     let target = null;
+    let headshot = false;
     let closest = 60;
     const origin = new THREE.Vector3(...shooter.pos);
     multiplayer.players.forEach(candidate => {
         const sameTeam = multiplayer.mode === 'teams' && candidate.team === shooter.team;
         if (candidate.index === shooterIndex || !candidate.alive || sameTeam) return;
-        const point = new THREE.Vector3(candidate.pos[0], candidate.pos[1] + 1.2, candidate.pos[2]);
-        const offset = point.sub(origin);
-        const projection = offset.dot(direction);
-        if (projection <= 0 || projection >= closest) return;
-        const perpendicular = offset.sub(direction.clone().multiplyScalar(projection)).length();
-        if (perpendicular < 1.8) {
+        const actor = crew[candidate.character];
+        const rootY = multiPlayerModelY(candidate);
+        const headCenter = new THREE.Vector3(
+            candidate.pos[0],
+            rootY + (actor?.headHeight || 4) - 0.85,
+            candidate.pos[2]
+        );
+        const headProjection = headCenter.clone().sub(origin).dot(direction);
+        const headPoint = origin.clone().addScaledVector(direction, headProjection);
+        const isHeadshot = headProjection > 0 &&
+            headProjection < closest &&
+            headPoint.distanceToSquared(headCenter) <= 0.72 * 0.72;
+        const torsoCenter = new THREE.Vector3(candidate.pos[0], rootY + 1.55, candidate.pos[2]);
+        const torsoProjection = torsoCenter.clone().sub(origin).dot(direction);
+        const torsoPoint = origin.clone().addScaledVector(direction, torsoProjection);
+        const inBody = torsoProjection > 0 &&
+            torsoProjection < closest &&
+            Math.hypot(torsoPoint.x - candidate.pos[0], torsoPoint.z - candidate.pos[2]) < 1.45 &&
+            torsoPoint.y >= rootY + 0.35 && torsoPoint.y <= headCenter.y - 0.48;
+        if (isHeadshot || inBody) {
             target = candidate;
-            closest = projection;
+            headshot = isHeadshot;
+            closest = isHeadshot ? headProjection : torsoProjection;
         }
     });
     if (!target) return;
-    target.hp = Math.max(0, target.hp - 25);
+    target.hp = Math.max(0, target.hp - (headshot ? 20 : 10));
     target.alive = target.hp > 0;
     if (target.index === 0) {
         player.hp = target.hp;
@@ -3282,7 +3644,11 @@ function applyMultiShot(shooterIndex, direction) {
         crew[target.character].alive = false;
         crew[target.character].mesh.visible = false;
         crew[target.character].labelEl.style.display = 'none';
+        if (multiplayer.mode === 'teams' && target.index === multiplayer.localIndex) {
+            setMultiSpectating(true);
+        }
     }
+    if (shooterIndex === multiplayer.localIndex) flashHitMarker(!target.alive);
     broadcastHostWorld();
     checkMultiMatchResult();
 }
@@ -3379,9 +3745,12 @@ function syncMultiPlayer(dt) {
     if (!multiplayer || !multiplayer.started || multiplayer.ended) return;
     const me = multiplayer.players[multiplayer.localIndex];
     if (!me) return;
-    me.pos = player.pos.toArray();
-    me.yaw = player.yaw;
-    me.pitch = player.pitch;
+    if (multiplayer.mode === 'teams' && !me.alive) setMultiSpectating(true);
+    if (me.alive) {
+        me.pos = player.pos.toArray();
+        me.yaw = player.yaw;
+        me.pitch = player.pitch;
+    }
     if (multiplayer.host) {
         me.hp = player.hp;
         me.alive = player.hp > 0;
@@ -3391,7 +3760,7 @@ function syncMultiPlayer(dt) {
             multiplayer.syncElapsed = 0;
             broadcastHostWorld();
         }
-    } else {
+    } else if (me.alive) {
         multiplayer.syncElapsed += dt;
         if (multiplayer.syncElapsed >= 0.05) {
             multiplayer.syncElapsed = 0;
@@ -3415,6 +3784,8 @@ function syncMultiPlayer(dt) {
 function finishMultiMatch(title, text, isHost, winnerTeam = null) {
     if (!multiplayer || multiplayer.ended) return;
     multiplayer.ended = true;
+    hideMultiMapSelection();
+    document.getElementById('spectator-banner').classList.add('hidden');
     if (isHost) {
         broadcastMulti({ type: 'result', title, text, winnerTeam });
     }
@@ -3428,19 +3799,17 @@ function finishMultiMatch(title, text, isHost, winnerTeam = null) {
     document.exitPointerLock?.();
 }
 
-function startMultiRematch() {
-    if (!multiplayer) return;
-    multiplayer.players = multiplayer.players.map(record => multiPlayerRecord(record.index, record.id));
-    multiplayer.started = false;
-    multiplayer.ended = false;
-    startMultiMatch(multiplayer.host);
-}
-
 function returnMultiToLobby(reason = '') {
     if (!multiplayer) return;
+    hideMultiMapSelection();
     multiplayer.started = false;
     multiplayer.ended = false;
-    multiplayer.players = multiplayer.players.map(record => multiPlayerRecord(record.index, record.id));
+    multiplayer.players = multiplayer.players.map(record => ({
+        ...multiPlayerRecord(record.index, record.id),
+        name: record.name,
+        team: record.team
+    }));
+    restoreJupiterEnvironment();
     currentState = GameState.MENU;
     document.getElementById('multiplayer-result').classList.add('hidden');
     document.getElementById('fps-hud').classList.add('hidden');
@@ -3462,6 +3831,10 @@ function closeMultiSession() {
     if (!multiplayer) return;
     const session = multiplayer;
     session.closing = true;
+    clearInterval(session.mapVoteInterval);
+    document.getElementById('map-selection-screen').classList.add('hidden');
+    document.getElementById('spectator-banner').classList.add('hidden');
+    restoreJupiterEnvironment();
     multiplayer = null;
     clearTimeout(session.connectTimeout);
     if (session.serverConnection && session.serverConnection.open) {
@@ -3886,8 +4259,23 @@ document.getElementById('multi-start').addEventListener('click', () => {
         setMultiStatus('Maçı başlatmak için tüm oyuncuların katılmasını bekle.', true);
         return;
     }
-    setMultiStatus('Sunucu maçı başlatıyor...');
+    if (!isTeamsLobbyBalanced()) {
+        setMultiStatus('2v2 için her takımda tam iki oyuncu olmalı.', true);
+        return;
+    }
+    setMultiStatus('Harita oylaması başlıyor...');
     sendMulti(multiplayer.serverConnection, { type: 'start' });
+});
+document.querySelectorAll('.map-option').forEach(button => {
+    button.addEventListener('click', () => {
+        if (!multiplayer?.mapSelection) return;
+        const map = button.dataset.map;
+        document.querySelectorAll('.map-option').forEach(option =>
+            option.classList.toggle('selected', option === button));
+        document.getElementById('map-vote-status').textContent =
+            map === 'random' ? 'Your random map vote is in.' : `Your vote: ${map === 'jupiter' ? 'Jupiter' : 'The Spaceship'}.`;
+        sendMulti(multiplayer.serverConnection, { type: 'map-vote', map });
+    });
 });
 document.getElementById('multi-copy').addEventListener('click', async () => {
     const code = document.getElementById('multi-room-code').value;
@@ -4113,6 +4501,27 @@ function updateFPSPlayer(dt) {
     const euler = new THREE.Euler(player.pitch, player.yaw, 0, 'YXZ');
     camera.quaternion.setFromEuler(euler);
 
+    if (currentState === GameState.MULTIPLAYER && multiplayer?.spectating) {
+        Object.keys(keysPressed).forEach(code => { keysPressed[code] = false; });
+        const teammate = multiplayer.players.find(record =>
+            record.team === multiplayer.players[multiplayer.localIndex]?.team &&
+            record.index !== multiplayer.localIndex && record.alive
+        );
+        if (teammate) {
+            const distance = 6;
+            camera.position.set(
+                teammate.pos[0] + Math.sin(teammate.yaw) * distance,
+                teammate.pos[1] + 4.2,
+                teammate.pos[2] + Math.cos(teammate.yaw) * distance
+            );
+            camera.lookAt(teammate.pos[0], teammate.pos[1] + 2.4, teammate.pos[2]);
+            document.getElementById('spectator-banner').textContent =
+                `SPECTATING — WATCHING ${teammate.name}`;
+        }
+        weaponGroup.visible = false;
+        return;
+    }
+
     // Movement vector
     const forward = new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), player.yaw);
     const right = new THREE.Vector3(1, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), player.yaw);
@@ -4136,7 +4545,9 @@ function updateFPSPlayer(dt) {
     // Gravity & Floor Collision
     player.vel.y -= 22 * dt;
     player.pos.y += player.vel.y * dt;
-    const floorY = player.pos.z < -17 ? 2.6 : 2.2;
+    const floorY = currentState === GameState.MULTIPLAYER && multiplayer?.map === 'spaceship'
+        ? 2.2
+        : player.pos.z < -17 ? 2.6 : 2.2;
     if (player.pos.y <= floorY) {
         player.pos.y = floorY;
         player.vel.y = 0;
@@ -4144,7 +4555,10 @@ function updateFPSPlayer(dt) {
     }
 
     // Arena Bounds
-    if (currentState === GameState.ACT2_SHIP_AMBUSH || currentState === GameState.JOE_BOSS) {
+    if (currentState === GameState.MULTIPLAYER && multiplayer?.map === 'spaceship') {
+        player.pos.x = Math.max(-34.8, Math.min(34.8, player.pos.x));
+        player.pos.z = Math.max(-34.8, Math.min(34.8, player.pos.z));
+    } else if (currentState === GameState.ACT2_SHIP_AMBUSH || currentState === GameState.JOE_BOSS) {
         // Locked inside Spaceship Bay
         player.pos.x = Math.max(-8.2, Math.min(8.2, player.pos.x));
         player.pos.z = Math.max(-37, Math.min(-18.5, player.pos.z));
@@ -4155,7 +4569,21 @@ function updateFPSPlayer(dt) {
     }
 
     // Solid ship hull from the OUTSIDE (side walls + back wall). Entrance stays open at z > -17.
-    if (currentState !== GameState.ACT2_SHIP_AMBUSH && currentState !== GameState.JOE_BOSS) {
+    if (currentState === GameState.MULTIPLAYER && multiplayer?.map === 'spaceship') {
+        for (const wall of spaceshipArenaWalls) {
+            const closestX = Math.max(wall.minX, Math.min(player.pos.x, wall.maxX));
+            const closestZ = Math.max(wall.minZ, Math.min(player.pos.z, wall.maxZ));
+            const dx = player.pos.x - closestX;
+            const dz = player.pos.z - closestZ;
+            const distanceSq = dx * dx + dz * dz;
+            if (distanceSq >= 0.72 * 0.72) continue;
+            if (distanceSq > 0.0001) {
+                const distance = Math.sqrt(distanceSq);
+                player.pos.x = closestX + dx / distance * 0.72;
+                player.pos.z = closestZ + dz / distance * 0.72;
+            }
+        }
+    } else if (currentState !== GameState.ACT2_SHIP_AMBUSH && currentState !== GameState.JOE_BOSS) {
         const PR = 0.7; // player body radius
         // [minX, maxX, minZ, maxZ] in world space (ship group sits at z = -28)
         const hullBoxes = [
@@ -4188,7 +4616,11 @@ function updateFPSPlayer(dt) {
     }
 
     // Solid boulders: resolve the player out of rock hit circles instead of allowing clipping.
-    if (currentState !== GameState.ACT2_SHIP_AMBUSH && currentState !== GameState.JOE_BOSS) {
+    if (
+        currentState !== GameState.ACT2_SHIP_AMBUSH &&
+        currentState !== GameState.JOE_BOSS &&
+        !(currentState === GameState.MULTIPLAYER && multiplayer?.map === 'spaceship')
+    ) {
         for (const rock of arenaRocks) {
             const dx = player.pos.x - rock.mesh.position.x;
             const dz = player.pos.z - rock.mesh.position.z;
