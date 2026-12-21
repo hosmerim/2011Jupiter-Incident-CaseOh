@@ -96,7 +96,23 @@ function resolveMapSelection(room) {
     const tiedMaps = Object.keys(counts).filter(map => counts[map] === Math.max(...Object.values(counts)));
     const map = tiedMaps[Math.floor(Math.random() * tiedMaps.length)];
     room.mapVotes.clear();
+    if (room.mode === 'teams') {
+        room.selectedMap = map;
+        room.teamSelection = true;
+        broadcastMapSelection(room, {
+            type: 'map-selected',
+            map,
+            players: lobbySnapshot(room).players
+        });
+        broadcastLobby(room);
+        return;
+    }
+    startMatch(room, map);
+}
+
+function startMatch(room, map) {
     room.started = true;
+    room.teamSelection = false;
     const players = lobbySnapshot(room).players;
     send(room.players.get(room.hostId).socket, { type: 'match-started', players, map });
     relayToRoom(room, room.hostId, { type: 'start', mode: room.mode, players, map });
@@ -104,6 +120,11 @@ function resolveMapSelection(room) {
 
 function beginMapSelection(room) {
     room.mapSelection = true;
+    room.teamSelection = false;
+    room.selectedMap = null;
+    if (room.mode === 'teams') {
+        for (const player of room.players.values()) player.team = -1;
+    }
     room.mapVotes.clear();
     broadcastMapSelection(room, { type: 'map-vote-start', seconds: 15 });
     room.mapSelectionTimer = setTimeout(() => resolveMapSelection(room), 15000);
@@ -143,6 +164,16 @@ function removePlayer(socket) {
         });
     }
 
+    if (room.teamSelection) {
+        room.teamSelection = false;
+        room.selectedMap = null;
+        for (const player of room.players.values()) player.team = -1;
+        broadcastMapSelection(room, {
+            type: 'team-selection-cancelled',
+            reason: 'A player left. Return to the lobby and start map selection again.'
+        });
+    }
+
     if (room.started) {
         const remaining = lobbySnapshot(room).players;
         for (const player of room.players.values()) {
@@ -177,6 +208,8 @@ function createRoom(socket, message) {
         hostId: playerId,
         started: false,
         mapSelection: false,
+        teamSelection: false,
+        selectedMap: null,
         mapSelectionTimer: null,
         mapVotes: new Map(),
         rematchPending: false,
@@ -205,7 +238,7 @@ function joinRoom(socket, message) {
     const code = typeof message.roomCode === 'string' ? message.roomCode.toLowerCase() : '';
     const room = rooms.get(code);
     if (!room) return reject(socket, 'Oda bulunamadı. Oda kodunu kontrol et.');
-    if (room.started || room.mapSelection) return reject(socket, 'Bu maç çoktan başladı.');
+    if (room.started || room.mapSelection || room.teamSelection) return reject(socket, 'Bu maç çoktan başladı.');
     if (room.mode !== message.mode) return reject(socket, 'Odadaki herkes aynı modu seçmeli.');
     if (room.players.size >= modes[room.mode]) return reject(socket, 'Oda dolu.');
 
@@ -269,7 +302,10 @@ function handleMessage(socket, message) {
         if (!isHost) return reject(socket, 'Maçı yalnızca oda sahibi başlatabilir.');
         if (room.started || room.mapSelection) return reject(socket, 'Maç zaten başladı.');
         if (room.players.size !== modes[room.mode]) return reject(socket, 'Oda henüz dolmadı.');
-        if (room.mode === 'teams') {
+        if (room.mode === 'teams' && room.teamSelection) {
+            if (!['jupiter', 'spaceship'].includes(room.selectedMap)) {
+                return reject(socket, 'Önce bir harita seçilmelidir.');
+            }
             const teams = [0, 0];
             for (const player of room.players.values()) {
                 if (player.team === 0 || player.team === 1) teams[player.team]++;
@@ -277,13 +313,15 @@ function handleMessage(socket, message) {
             if (teams[0] !== 2 || teams[1] !== 2) {
                 return reject(socket, 'Her takımda tam iki oyuncu olmalı.');
             }
+            startMatch(room, room.selectedMap);
+            return;
         }
         beginMapSelection(room);
         return;
     }
 
     if (message.type === 'choose-team') {
-        if (room.mode !== 'teams' || room.started || room.mapSelection ||
+        if (room.mode !== 'teams' || !room.teamSelection || room.started || room.mapSelection ||
             !Number.isInteger(message.team) || ![0, 1].includes(message.team)) {
             return reject(socket, 'Takım seçimi şu anda kullanılamıyor.');
         }
