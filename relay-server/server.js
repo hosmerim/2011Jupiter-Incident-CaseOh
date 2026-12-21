@@ -22,6 +22,12 @@ const httpServer = createServer((request, response) => {
     response.end('Not found');
 });
 
+function normalizeUsername(value, playerNumber) {
+    if (typeof value !== 'string') return `Player ${playerNumber}`;
+    const name = value.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 20);
+    return name || `Player ${playerNumber}`;
+}
+
 const webSocketServer = new WebSocketServer({
     server: httpServer,
     path: '/ws',
@@ -37,7 +43,7 @@ function send(socket, message) {
 function lobbySnapshot(room) {
     const players = [...room.players.values()]
         .sort((a, b) => a.index - b.index)
-        .map(({ id, index }) => ({ id, index }));
+        .map(({ id, index, name, team }) => ({ id, index, name, team }));
     return {
         type: 'lobby',
         mode: room.mode,
@@ -69,6 +75,40 @@ function cancelRematch(room, reason) {
     broadcastRoomEvent(room, { type: 'rematch-cancelled', reason });
 }
 
+function broadcastMapSelection(room, payload) {
+    const { type: event, ...data } = payload;
+    for (const player of room.players.values()) {
+        send(player.socket, { type: 'map-selection', event, ...data });
+    }
+}
+
+function resolveMapSelection(room) {
+    if (!room.mapSelection) return;
+    clearTimeout(room.mapSelectionTimer);
+    room.mapSelectionTimer = null;
+    room.mapSelection = false;
+
+    const counts = { jupiter: 0, spaceship: 0 };
+    for (const player of room.players.values()) {
+        const vote = room.mapVotes.get(player.id) || (Math.random() < 0.5 ? 'jupiter' : 'spaceship');
+        counts[vote]++;
+    }
+    const tiedMaps = Object.keys(counts).filter(map => counts[map] === Math.max(...Object.values(counts)));
+    const map = tiedMaps[Math.floor(Math.random() * tiedMaps.length)];
+    room.mapVotes.clear();
+    room.started = true;
+    const players = lobbySnapshot(room).players;
+    send(room.players.get(room.hostId).socket, { type: 'match-started', players, map });
+    relayToRoom(room, room.hostId, { type: 'start', mode: room.mode, players, map });
+}
+
+function beginMapSelection(room) {
+    room.mapSelection = true;
+    room.mapVotes.clear();
+    broadcastMapSelection(room, { type: 'map-vote-start', seconds: 15 });
+    room.mapSelectionTimer = setTimeout(() => resolveMapSelection(room), 15000);
+}
+
 function removePlayer(socket) {
     clients.delete(socket);
     const room = socket.room;
@@ -78,6 +118,7 @@ function removePlayer(socket) {
     room.players.delete(socket.playerId);
     if (socket.playerId === room.hostId) {
         clearTimeout(room.rematchTimer);
+        clearTimeout(room.mapSelectionTimer);
         for (const player of room.players.values()) {
             send(player.socket, { type: 'host-left' });
             player.socket.room = null;
@@ -89,6 +130,17 @@ function removePlayer(socket) {
 
     if (room.rematchPending) {
         cancelRematch(room, 'A player left. Returning to the multiplayer lobby.');
+    }
+
+    if (room.mapSelection) {
+        clearTimeout(room.mapSelectionTimer);
+        room.mapSelectionTimer = null;
+        room.mapSelection = false;
+        room.mapVotes.clear();
+        broadcastMapSelection(room, {
+            type: 'map-vote-cancelled',
+            reason: 'A player left. Returning to the multiplayer lobby.'
+        });
     }
 
     if (room.started) {
@@ -124,12 +176,21 @@ function createRoom(socket, message) {
         mode: message.mode,
         hostId: playerId,
         started: false,
+        mapSelection: false,
+        mapSelectionTimer: null,
+        mapVotes: new Map(),
         rematchPending: false,
         rematchVotes: new Map(),
         rematchTimer: null,
         players: new Map()
     };
-    const player = { id: playerId, index: 0, socket };
+    const player = {
+        id: playerId,
+        index: 0,
+        name: normalizeUsername(message.username, 1),
+        team: message.mode === 'teams' ? -1 : 0,
+        socket
+    };
     room.players.set(playerId, player);
     rooms.set(code, room);
     socket.room = room;
@@ -144,7 +205,7 @@ function joinRoom(socket, message) {
     const code = typeof message.roomCode === 'string' ? message.roomCode.toLowerCase() : '';
     const room = rooms.get(code);
     if (!room) return reject(socket, 'Oda bulunamadı. Oda kodunu kontrol et.');
-    if (room.started) return reject(socket, 'Bu maç çoktan başladı.');
+    if (room.started || room.mapSelection) return reject(socket, 'Bu maç çoktan başladı.');
     if (room.mode !== message.mode) return reject(socket, 'Odadaki herkes aynı modu seçmeli.');
     if (room.players.size >= modes[room.mode]) return reject(socket, 'Oda dolu.');
 
@@ -153,7 +214,13 @@ function joinRoom(socket, message) {
     while (usedSlots.has(index)) index++;
 
     const playerId = randomUUID();
-    room.players.set(playerId, { id: playerId, index, socket });
+    room.players.set(playerId, {
+        id: playerId,
+        index,
+        name: normalizeUsername(message.username, index + 1),
+        team: room.mode === 'teams' ? -1 : index,
+        socket
+    });
     socket.room = room;
     socket.playerId = playerId;
     send(socket, {
@@ -200,15 +267,46 @@ function handleMessage(socket, message) {
 
     if (message.type === 'start') {
         if (!isHost) return reject(socket, 'Maçı yalnızca oda sahibi başlatabilir.');
-        if (room.started) return reject(socket, 'Maç zaten başladı.');
+        if (room.started || room.mapSelection) return reject(socket, 'Maç zaten başladı.');
         if (room.players.size !== modes[room.mode]) return reject(socket, 'Oda henüz dolmadı.');
-        room.started = true;
-        const players = lobbySnapshot(room).players;
-        send(socket, { type: 'match-started', players });
-        relayToRoom(room, socket.playerId, {
-            type: 'start',
-            mode: room.mode,
-            players
+        if (room.mode === 'teams') {
+            const teams = [0, 0];
+            for (const player of room.players.values()) {
+                if (player.team === 0 || player.team === 1) teams[player.team]++;
+            }
+            if (teams[0] !== 2 || teams[1] !== 2) {
+                return reject(socket, 'Her takımda tam iki oyuncu olmalı.');
+            }
+        }
+        beginMapSelection(room);
+        return;
+    }
+
+    if (message.type === 'choose-team') {
+        if (room.mode !== 'teams' || room.started || room.mapSelection ||
+            !Number.isInteger(message.team) || ![0, 1].includes(message.team)) {
+            return reject(socket, 'Takım seçimi şu anda kullanılamıyor.');
+        }
+        const selectedTeamCount = [...room.players.values()]
+            .filter(player => player.team === message.team && player.id !== socket.playerId).length;
+        if (selectedTeamCount >= 2) return reject(socket, 'Bu takım dolu. Diğer takımı seç.');
+        room.players.get(socket.playerId).team = message.team;
+        broadcastLobby(room);
+        return;
+    }
+
+    if (message.type === 'map-vote') {
+        if (!room.mapSelection || !['jupiter', 'spaceship', 'random'].includes(message.map)) {
+            return reject(socket, 'Harita seçimi şu anda kullanılamıyor.');
+        }
+        const map = message.map === 'random'
+            ? (Math.random() < 0.5 ? 'jupiter' : 'spaceship')
+            : message.map;
+        room.mapVotes.set(socket.playerId, map);
+        broadcastMapSelection(room, {
+            type: 'map-vote-status',
+            count: room.mapVotes.size,
+            total: room.players.size
         });
         return;
     }
@@ -231,8 +329,8 @@ function handleMessage(socket, message) {
             room.rematchTimer = null;
             room.rematchPending = false;
             room.rematchVotes.clear();
-            send(room.players.get(room.hostId).socket, { type: 'rematch-start' });
-            relayToRoom(room, room.hostId, { type: 'rematch-start' });
+            room.started = false;
+            beginMapSelection(room);
         }
         return;
     }
