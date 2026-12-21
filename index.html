@@ -834,6 +834,7 @@
         #multi-team-info { padding: 10px; color: #94a3b8; background: rgba(0,0,0,.28); border-radius: 5px; font-size: 16px; line-height: 1.5; }
         #multi-lobby { margin-top: 14px; padding: 14px; border: 1px solid #334155; border-radius: 7px; background: rgba(0,0,0,.28); }
         #multi-lobby-title { color: #ffb703; font: 10px 'Press Start 2P', monospace; }
+        .team-selection-map { margin-top: 10px; color: #fde68a; font: 10px 'Press Start 2P', monospace; line-height: 1.7; }
         #multi-player-list { display: grid; gap: 6px; margin-top: 10px; list-style: none; }
         #multi-player-list li { padding: 7px 9px; border-radius: 4px; background: #171827; color: #cbd5e1; }
         #multi-player-list li.connected { border-left: 3px solid #22c55e; color: #f8fafc; }
@@ -997,6 +998,7 @@
         <small class="multi-server-hint">Render sunucunun adresi. Bir kez girince bu cihazda saklanır.</small>
         <div id="multi-lobby" class="hidden">
             <div id="multi-lobby-title">ROOM LOBBY</div>
+            <div id="team-selection-map" class="team-selection-map hidden" aria-live="polite"></div>
             <ol id="multi-player-list"></ol>
         </div>
         <div class="multi-room-row">
@@ -1006,7 +1008,7 @@
         <div class="multi-actions">
             <button id="multi-create" class="multi-action">ODA OLUŞTUR</button>
             <button id="multi-join" class="multi-action secondary">KATIL</button>
-            <button id="multi-start" class="multi-action hidden" disabled>MAÇI BAŞLAT</button>
+            <button id="multi-start" class="multi-action hidden" disabled>VOTE FOR MAP</button>
             <button id="multi-close" class="multi-action secondary">GERİ</button>
         </div>
         <div id="multi-status" role="status" aria-live="polite"></div>
@@ -1015,7 +1017,7 @@
 <div id="map-selection-screen" class="hidden">
     <section class="map-selection-card" aria-labelledby="map-selection-title">
         <h2 id="map-selection-title">CHOOSE THE MAP</h2>
-        <p>Vote for a map before the match starts.</p>
+        <p>Vote for the map. In 2v2, choose teams after the map is selected.</p>
         <div id="map-vote-countdown" aria-live="polite">15</div>
         <div class="map-selection-options">
             <button class="map-option" type="button" data-map="jupiter">JUPITER</button>
@@ -2592,7 +2594,13 @@ function triggerBlackoutEnding() {
 function requestPointerLockSafe() {
     try {
         if (renderer.domElement.requestPointerLock) {
-            renderer.domElement.requestPointerLock();
+            const request = renderer.domElement.requestPointerLock();
+            if (request && typeof request.catch === 'function') {
+                request.catch(() => {
+                    isPointerLocked = false;
+                    document.getElementById('pointer-hint').style.display = 'block';
+                });
+            }
         }
     } catch (e) {
         // Fallback drag-to-aim works seamlessly if sandboxed iframe blocks pointer lock
@@ -2789,7 +2797,7 @@ function refreshContinueButtons() {
 
 const MULTI_MODE_INFO = {
     duel: { players: 2, label: '1v1: CaseOh vs Joe Bart', characters: ['caseoh', 'joe'] },
-    teams: { players: 4, label: '2v2: Choose a team. Each team needs two players.', characters: ['caseoh', 'mateo', 'joe', 'speed'] },
+    teams: { players: 4, label: '2v2: Choose teams after the map vote.', characters: ['caseoh', 'mateo', 'joe', 'speed'] },
     keis: { players: 2, label: 'Co-op: CaseOh + Mateo Oalgo, Keis sürüsüne karşı', characters: ['caseoh', 'mateo'] }
 };
 let selectedMultiMode = 'duel';
@@ -2871,6 +2879,7 @@ function showMultiLobby() {
 
 function resetMultiLobby() {
     document.getElementById('multi-lobby').classList.add('hidden');
+    document.getElementById('team-selection-map').classList.add('hidden');
     document.getElementById('multi-copy').classList.add('hidden');
     document.getElementById('multi-start').classList.add('hidden');
     document.getElementById('multi-start').disabled = true;
@@ -2898,7 +2907,7 @@ function renderMultiLobby(players = [], maxPlayers = MULTI_MODE_INFO[selectedMul
             item.append(document.createTextNode(
                 `P${index + 1} — ${participant.name}${index === 0 ? ' (HOST)' : ''}${team} — CONNECTED`
             ));
-            if (local && multiplayer.mode === 'teams' && !multiplayer.started && !multiplayer.mapSelection) {
+            if (local && multiplayer.mode === 'teams' && multiplayer.teamSelection && !multiplayer.started) {
                 const controls = document.createElement('div');
                 controls.className = 'team-pick';
                 [0, 1].forEach(teamId => {
@@ -2939,6 +2948,14 @@ function isTeamsLobbyBalanced() {
     return [0, 1].every(team => multiplayer.players.filter(player => player?.team === team).length === 2);
 }
 
+function canHostStartMulti() {
+    if (!multiplayer) return false;
+    return multiplayer.players.length === MULTI_MODE_INFO[multiplayer.mode].players &&
+        !multiplayer.started &&
+        !multiplayer.mapSelection &&
+        !(multiplayer.mode === 'teams' && multiplayer.teamSelection && !isTeamsLobbyBalanced());
+}
+
 function setMultiSessionControls(isHost) {
     document.getElementById('multi-create').disabled = true;
     document.getElementById('multi-join').disabled = true;
@@ -2954,8 +2971,10 @@ function updateMultiLobby(count) {
     const text = `${MULTI_MODE_INFO[multiplayer.mode].label} — ${count}/${needed} oyuncu bağlandı.`;
     setMultiStatus(text);
     renderMultiLobby(multiplayer.players, needed);
-    document.getElementById('multi-start').disabled =
-        count !== needed || multiplayer.started || multiplayer.mapSelection || !isTeamsLobbyBalanced();
+    const startButton = document.getElementById('multi-start');
+    startButton.textContent = multiplayer.mode === 'teams' && multiplayer.teamSelection
+        ? 'START MATCH' : 'VOTE FOR MAP';
+    startButton.disabled = !canHostStartMulti();
     broadcastMulti({ type: 'lobby', count, needed, players: multiplayer.players });
 }
 
@@ -2986,7 +3005,8 @@ function createMultiRoom() {
     multiplayer = {
         transport: 'websocket', host: true, peer: null, playerId: null,
         mode: selectedMultiMode, roomCode: null, username, connections: new Map(),
-        players: [], localIndex: 0, started: false, ended: false, closing: false
+        players: [], localIndex: 0, started: false, ended: false, closing: false,
+        teamSelection: false, selectedMap: null
     };
     setMultiStatus('Oyun sunucusuna bağlanılıyor...');
     renderMultiLobby([], MULTI_MODE_INFO[selectedMultiMode].players);
@@ -3010,7 +3030,8 @@ function joinMultiRoom() {
     multiplayer = {
         transport: 'websocket', host: false, peer: null, playerId: null,
         mode: selectedMultiMode, roomCode, username, connections: new Map(),
-        players: [], localIndex: -1, started: false, ended: false, closing: false
+        players: [], localIndex: -1, started: false, ended: false, closing: false,
+        teamSelection: false, selectedMap: null
     };
     setMultiStatus('Oyun sunucusuna bağlanılıyor...');
     renderMultiLobby([], MULTI_MODE_INFO[selectedMultiMode].players);
@@ -3106,15 +3127,20 @@ function applyServerLobby(message) {
     multiplayer.players.sort((a, b) => a.index - b.index);
     if (multiplayer.host) {
         renderMultiLobby(multiplayer.players, message.needed || MULTI_MODE_INFO[multiplayer.mode].players);
-        document.getElementById('multi-start').disabled =
-            multiplayer.players.length !== MULTI_MODE_INFO[multiplayer.mode].players ||
-            multiplayer.started || multiplayer.mapSelection || !isTeamsLobbyBalanced();
-        setMultiStatus(`${MULTI_MODE_INFO[multiplayer.mode].label} — ${multiplayer.players.length}/${MULTI_MODE_INFO[multiplayer.mode].players} oyuncu bağlandı.`);
+        const startButton = document.getElementById('multi-start');
+        startButton.textContent = multiplayer.mode === 'teams' && multiplayer.teamSelection
+            ? 'START MATCH' : 'VOTE FOR MAP';
+        startButton.disabled = !canHostStartMulti();
+        setMultiStatus(multiplayer.teamSelection
+            ? `Map: ${multiplayer.selectedMap === 'spaceship' ? 'The Spaceship' : 'Jupiter'} — choose teams.`
+            : `${MULTI_MODE_INFO[multiplayer.mode].label} — ${multiplayer.players.length}/${MULTI_MODE_INFO[multiplayer.mode].players} oyuncu bağlandı.`);
     } else {
         renderMultiLobby(multiplayer.players, message.needed || MULTI_MODE_INFO[multiplayer.mode].players);
-        setMultiStatus(multiplayer.players.length === MULTI_MODE_INFO[multiplayer.mode].players
-            ? 'Tüm oyuncular katıldı. Oda sahibi maçı başlatacak.'
-            : `Oyuncular: ${multiplayer.players.length}/${MULTI_MODE_INFO[multiplayer.mode].players} — diğer oyuncular bekleniyor.`);
+        setMultiStatus(multiplayer.teamSelection
+            ? `Map: ${multiplayer.selectedMap === 'spaceship' ? 'The Spaceship' : 'Jupiter'} — choose a team.`
+            : multiplayer.players.length === MULTI_MODE_INFO[multiplayer.mode].players
+                ? 'Tüm oyuncular katıldı. Oda sahibi maçı başlatacak.'
+                : `Oyuncular: ${multiplayer.players.length}/${MULTI_MODE_INFO[multiplayer.mode].players} — diğer oyuncular bekleniyor.`);
     }
 }
 
@@ -3131,6 +3157,10 @@ function handleMultiRematchMessage(message) {
 function showMultiMapSelection(seconds = 15) {
     if (!multiplayer) return;
     multiplayer.mapSelection = true;
+    multiplayer.teamSelection = false;
+    multiplayer.selectedMap = null;
+    document.getElementById('multi-start').textContent = 'VOTE FOR MAP';
+    document.getElementById('team-selection-map').classList.add('hidden');
     multiplayer.mapVoteDeadline = Date.now() + seconds * 1000;
     clearInterval(multiplayer.mapVoteInterval);
     document.getElementById('multiplayer-result').classList.add('hidden');
@@ -3160,9 +3190,29 @@ function handleMapSelectionMessage(message) {
     } else if (message.event === 'map-vote-status') {
         document.getElementById('map-vote-status').textContent =
             `${message.count}/${message.total} players voted. You can change your vote until the timer ends.`;
+    } else if (message.event === 'map-selected' && multiplayer.mode === 'teams') {
+        hideMultiMapSelection();
+        multiplayer.teamSelection = true;
+        multiplayer.selectedMap = message.map;
+        document.getElementById('team-selection-map').textContent =
+            `MAP SELECTED: ${message.map === 'spaceship' ? 'THE SPACESHIP' : 'JUPITER'} — CHOOSE YOUR TEAM`;
+        document.getElementById('team-selection-map').classList.remove('hidden');
+        document.getElementById('multiplayer-screen').classList.remove('hidden');
+        document.getElementById('title-screen').classList.remove('hidden');
+        if (Array.isArray(message.players)) {
+            applyServerLobby({ players: message.players, needed: MULTI_MODE_INFO.teams.players });
+        }
+    } else if (message.event === 'team-selection-cancelled') {
+        multiplayer.teamSelection = false;
+        multiplayer.selectedMap = null;
+        document.getElementById('team-selection-map').classList.add('hidden');
+        document.getElementById('multi-start').textContent = 'VOTE FOR MAP';
+        setMultiStatus(message.reason || 'Team selection cancelled.');
     } else if (message.event === 'map-vote-cancelled') {
         hideMultiMapSelection();
+        document.getElementById('team-selection-map').classList.add('hidden');
         setMultiStatus(message.reason || 'Map selection cancelled.');
+        document.getElementById('title-screen').classList.remove('hidden');
         document.getElementById('multiplayer-screen').classList.remove('hidden');
     }
 }
@@ -3431,6 +3481,7 @@ function startMultiMatch(isHost, players = null, map = 'jupiter') {
     if (!multiplayer || multiplayer.started) return;
     if (players) multiplayer.players = players;
     hideMultiMapSelection();
+    multiplayer.teamSelection = false;
     setMultiMap(map);
     multiplayer.started = true;
     multiplayer.ended = false;
@@ -3804,6 +3855,8 @@ function returnMultiToLobby(reason = '') {
     hideMultiMapSelection();
     multiplayer.started = false;
     multiplayer.ended = false;
+    multiplayer.teamSelection = false;
+    multiplayer.selectedMap = null;
     multiplayer.players = multiplayer.players.map(record => ({
         ...multiPlayerRecord(record.index, record.id),
         name: record.name,
@@ -3822,8 +3875,9 @@ function returnMultiToLobby(reason = '') {
     resetCrewPositions();
     setMultiSessionControls(multiplayer.host);
     renderMultiLobby(multiplayer.players, MULTI_MODE_INFO[multiplayer.mode].players);
-    document.getElementById('multi-start').disabled =
-        !multiplayer.host || multiplayer.players.length !== MULTI_MODE_INFO[multiplayer.mode].players;
+    document.getElementById('team-selection-map').classList.add('hidden');
+    document.getElementById('multi-start').textContent = 'VOTE FOR MAP';
+    document.getElementById('multi-start').disabled = !multiplayer.host || !canHostStartMulti();
     setMultiStatus(reason || 'Rematch declined or timed out. You are back in the multiplayer lobby.');
 }
 
@@ -3833,6 +3887,7 @@ function closeMultiSession() {
     session.closing = true;
     clearInterval(session.mapVoteInterval);
     document.getElementById('map-selection-screen').classList.add('hidden');
+    document.getElementById('team-selection-map').classList.add('hidden');
     document.getElementById('spectator-banner').classList.add('hidden');
     restoreJupiterEnvironment();
     multiplayer = null;
@@ -4259,11 +4314,11 @@ document.getElementById('multi-start').addEventListener('click', () => {
         setMultiStatus('Maçı başlatmak için tüm oyuncuların katılmasını bekle.', true);
         return;
     }
-    if (!isTeamsLobbyBalanced()) {
+    if (multiplayer.mode === 'teams' && multiplayer.teamSelection && !isTeamsLobbyBalanced()) {
         setMultiStatus('2v2 için her takımda tam iki oyuncu olmalı.', true);
         return;
     }
-    setMultiStatus('Harita oylaması başlıyor...');
+    setMultiStatus(multiplayer.teamSelection ? 'Starting match...' : 'Map voting starts...');
     sendMulti(multiplayer.serverConnection, { type: 'start' });
 });
 document.querySelectorAll('.map-option').forEach(button => {
